@@ -55,3 +55,4 @@ Created/updated via `/rfc-create`. File: `design/rfc/RFC-NNN-short-title.md`, `N
 
 | RFC | Title | Status | ADRs |
 |---|---|---|---|
+| [RFC-001](RFC-001-frame-model-and-semantics.md) | Frame Model and Core Semantic Rules | review | |
