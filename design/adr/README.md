@@ -1,0 +1,58 @@
+# ADRs — Architecture Decision Records
+
+ADRs capture the technical **HOW** for one architecturally-significant decision — the Develop
+half of the double-diamond design process described in the project's
+[AGENTS.md](../../AGENTS.md). Every ADR requires at least one existing parent
+[RFC](../rfc/README.md) — usually one, but an ADR MAY serve more than one RFC when a decision is
+genuinely shared infrastructure; an ADR never writes implementation code itself.
+
+## Audience
+
+Write for a working engineer who has just found this repository. Assume they are fluent in at least one
+programming language and comfortable with the gram notation as a general idea, and assume nothing about this
+project's specifics: not its sibling RFCs or ADRs, not the other gram projects it serves. Name project
+artifacts on first use; one clause is enough.
+
+The failure mode to avoid is a document addressed to its own authors: one that argues with past decisions,
+defends choices nobody has questioned, and cites sibling documents before naming its subject.
+`/rfc-review` and `/adr-review` criterion 8 check for this, and the `rfc-create` and `adr-create` "Voice and
+audience" sections hold the rules. Section 1 in particular has to teach before it locates: strip every
+`§`-reference and RFC or ADR number out of it, and what remains must still explain the topic to a newcomer.
+
+## When to write an ADR
+
+- A parent RFC has settled the problem/direction and a specific technical decision now needs to
+  be made and recorded before implementation.
+- The decision is concrete enough to implement from.
+- If a decision would genuinely serve more than one RFC, list all of them as parents rather than
+  picking one arbitrarily and mentioning the rest only in prose — an unlisted relationship doesn't
+  show up in the index tables.
+
+## Format
+
+Created/updated via `/adr-create`. File: `design/adr/ADR-NNN-short-title.md`, `NNN` zero-padded.
+
+**Front-matter** (YAML):
+
+| Field | Description |
+|---|---|
+| `id` | `ADR-NNN` |
+| `title` | Short descriptive title |
+| `status` | `proposed` \| `accepted` \| `rejected` \| `superseded` |
+| `rfcs` | Parent RFC id(s), a list — **required, at least one**, set at creation, only ever grows (never hand-remove an entry) |
+| `created` | ISO date (`YYYY-MM-DD`) |
+
+**Required sections** (numbered `##`, renumber if one is omitted) — `status` lives only in
+front-matter, no matching body section:
+
+1. Context
+2. Decision — split into numbered `###` subsections (`2.1`, `2.2`, ...) when the decision has
+   more than one distinct facet
+3. Alternatives Considered
+4. Consequences
+5. Related
+
+## Index
+
+| ADR | Title | Status | RFCs |
+|---|---|---|---|
