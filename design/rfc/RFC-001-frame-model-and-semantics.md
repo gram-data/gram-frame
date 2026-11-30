@@ -1,7 +1,7 @@
 ---
 id: RFC-001
 title: Frame Model and Core Semantic Rules
-status: draft
+status: accepted
 created: 2026-11-21
 adrs: []
 ---
