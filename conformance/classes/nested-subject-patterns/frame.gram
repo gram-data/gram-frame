@@ -1,0 +1,4 @@
+[outer:O | a, inner]
+(a:N)
+[inner:I | b]
+(b:N)

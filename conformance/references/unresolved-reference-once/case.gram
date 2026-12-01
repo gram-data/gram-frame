@@ -1,0 +1,1 @@
+(case:Case {name: "An undefined name is reported at its first reference only", features: []})

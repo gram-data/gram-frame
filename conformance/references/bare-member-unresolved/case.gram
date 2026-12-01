@@ -1,0 +1,1 @@
+(case:Case {name: "A bare member with no definition is an error and drops its container", features: [subject-pattern]})

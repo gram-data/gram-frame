@@ -1,0 +1,1 @@
+(case:Case {name: "An unclosed node is a syntax error and the element has no row", features: []})

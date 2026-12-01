@@ -1,0 +1,1 @@
+(case:Case {name: "A walk is connected whatever the arrow family or direction", features: [path, left-arrow, undirected-arrow, bidirectional-arrow, double-arrow, squiggle-arrow]})

@@ -1,0 +1,1 @@
+(case:Case {name: "A bracket pattern with one member is an annotation", features: [subject-pattern]})

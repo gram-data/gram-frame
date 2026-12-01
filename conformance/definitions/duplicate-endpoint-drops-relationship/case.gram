@@ -1,0 +1,1 @@
+(case:Case {name: "A relationship whose endpoint is a dropped duplicate is dropped silently", features: []})

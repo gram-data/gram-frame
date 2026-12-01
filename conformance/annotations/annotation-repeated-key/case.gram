@@ -1,0 +1,1 @@
+(case:Case {name: "A key repeated across annotations is an error", features: [annotation]})

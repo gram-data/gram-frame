@@ -1,0 +1,1 @@
+(case:Case {name: "Labels keep their order, and `::` is a label separator too", features: [double-colon-label]})

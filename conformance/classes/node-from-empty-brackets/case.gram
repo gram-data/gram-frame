@@ -1,0 +1,1 @@
+(case:Case {name: "A bracket pattern with no members is a node", features: [subject-pattern]})

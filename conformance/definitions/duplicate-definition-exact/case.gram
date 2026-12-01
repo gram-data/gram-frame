@@ -1,0 +1,1 @@
+(case:Case {name: "Repeating a definition exactly is still a duplicate", features: []})

@@ -1,0 +1,1 @@
+(case:Case {name: "A bare node with no definition warns and becomes an implicit node", features: []})

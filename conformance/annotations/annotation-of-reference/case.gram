@@ -1,0 +1,1 @@
+(case:Case {name: "An inline bare target is a reference", features: [annotation]})

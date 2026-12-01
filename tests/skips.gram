@@ -1,0 +1,2 @@
+// Cases this package skips: `(skip-1:Skip {case: <case-id>, reason: "..."})`. A skipped case is still run and
+// must fail; one that passes is an unexpected pass and fails the run (ADR-005 2.5).

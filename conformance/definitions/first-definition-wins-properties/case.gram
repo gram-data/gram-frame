@@ -1,0 +1,1 @@
+(case:Case {name: "The kept definition keeps its own properties", features: []})

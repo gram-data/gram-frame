@@ -1,0 +1,1 @@
+(case:Case {name: "Relationships that share endpoints in sequence make a path", features: [subject-pattern, path]})

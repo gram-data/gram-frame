@@ -1,0 +1,1 @@
+(case:Case {name: "A path over existing nodes adds no node rows", features: [path]})

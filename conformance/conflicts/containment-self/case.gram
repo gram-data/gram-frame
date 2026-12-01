@@ -1,0 +1,1 @@
+(case:Case {name: "A row that contains itself is dropped", features: [subject-pattern]})

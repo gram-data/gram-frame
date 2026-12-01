@@ -1,0 +1,1 @@
+(case:Case {name: "Two rows that contain each other are one cycle", features: [subject-pattern]})

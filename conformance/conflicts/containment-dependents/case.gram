@@ -1,0 +1,1 @@
+(case:Case {name: "Rows that depend on a cycle are dropped silently", features: [subject-pattern]})

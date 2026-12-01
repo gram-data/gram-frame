@@ -1,0 +1,10 @@
+// The names a case may use (ADR-005). The corpus lint fails on a name that is not listed here, and requires
+// every listed code and feature to appear in at least one case.
+
+// Diagnostic codes (ADR-003 2.2).
+(codes:Vocabulary {names: [syntax-error, missing-token, duplicate-definition, duplicate-key, class-conflict, unresolved-member, containment-cycle, unresolved-reference, invalid-value]})
+
+(severities:Vocabulary {names: [error, warning]})
+
+// Syntax a case's input uses. A producer that does not support a feature reports the case as not applicable.
+(features:Vocabulary {names: [annotation, path, subject-pattern, header-record, double-colon-label, left-arrow, undirected-arrow, bidirectional-arrow, double-arrow, squiggle-arrow]})

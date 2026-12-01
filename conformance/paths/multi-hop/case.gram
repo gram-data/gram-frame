@@ -1,0 +1,1 @@
+(case:Case {name: "Several hops make relationship rows and a path row", features: [path, left-arrow]})

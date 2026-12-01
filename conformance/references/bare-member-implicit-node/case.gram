@@ -1,0 +1,1 @@
+(case:Case {name: "A bare member can name an implicit node created by a reference", features: [subject-pattern]})

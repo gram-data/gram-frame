@@ -1,0 +1,1 @@
+(case:Case {name: "A bidirectional arrow is a relationship in source order", features: [bidirectional-arrow]})

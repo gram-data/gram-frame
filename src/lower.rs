@@ -486,7 +486,14 @@ impl<'s> Doc<'s> {
             if cycles.is_empty() {
                 break post;
             }
-            for (closing, members) in cycles {
+            // Report each cycle at the row on it that comes last in definition order, so the choice does not
+            // depend on where a traversal entered the cycle.
+            let mut pos = vec![0; n];
+            for (i, &d) in order.iter().enumerate() {
+                pos[d] = i;
+            }
+            for (_, members) in cycles {
+                let closing = *members.iter().max_by_key(|&&m| pos[m]).expect("a cycle has rows");
                 let span = self.defs[closing].span.clone();
                 self.report(Code::ContainmentCycle, span, "a row contains itself through its members");
                 for m in members {

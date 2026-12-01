@@ -1,0 +1,1 @@
+(case:Case {name: "A reversed arrow lists its endpoints in arrow order", features: [left-arrow]})

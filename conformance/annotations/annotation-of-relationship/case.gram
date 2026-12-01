@@ -1,0 +1,1 @@
+(case:Case {name: "An annotation can wrap a relationship", features: [annotation]})

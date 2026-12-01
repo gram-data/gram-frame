@@ -1,0 +1,1 @@
+(case:Case {name: "Three node members make a sub-graph", features: [subject-pattern]})

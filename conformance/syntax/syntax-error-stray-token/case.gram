@@ -1,0 +1,1 @@
+(case:Case {name: "A stray token is a syntax error; the patterns around it survive", features: []})

@@ -1,0 +1,1 @@
+(case:Case {name: "A bare identifier inside brackets refers to a row of any class", features: [subject-pattern]})

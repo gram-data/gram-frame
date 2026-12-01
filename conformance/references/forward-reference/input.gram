@@ -1,0 +1,2 @@
+(a:N)-[:R]->(b)
+(b:N {late: true})

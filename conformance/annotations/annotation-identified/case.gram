@@ -1,0 +1,1 @@
+(case:Case {name: "An identified annotation carries an identifier and labels", features: [annotation]})

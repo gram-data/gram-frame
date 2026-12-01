@@ -1,0 +1,1 @@
+(case:Case {name: "Nested bracket patterns lower in order", features: [subject-pattern]})

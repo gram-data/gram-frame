@@ -1,0 +1,1 @@
+(case:Case {name: "A cycle is reported at its last row in the text, wherever it is entered from", features: [subject-pattern]})

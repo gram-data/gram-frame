@@ -25,7 +25,7 @@ A case is a directory `conformance/<topic>/<case-id>/`, with `<case-id>` lower-c
 | `input.gram` | The document under test, byte for byte. May be invalid gram. Excluded from the lint. |
 | `frame.gram` | The expected element table (2.2). Valid gram. |
 | `diagnostics.gram` | The expected diagnostics (2.3). Valid gram. |
-| `case.gram` | One node `(case:Case {name: "...", features: [...]})`. `name` describes the case for a person; `features` is an array of symbols naming the syntax the input uses, from the corpus vocabulary (`annotation`, `path`, `bracket-relationship`, `undirected-arrow`, `double-arrow`, `squiggle-arrow`, `double-colon-label`, `header-record`). May carry `notes`. Valid gram. |
+| `case.gram` | One node `(case:Case {name: "...", features: [...]})`. `name` describes the case for a person; `features` is an array of symbols naming the syntax the input uses, from `conformance/vocabulary.gram`: `annotation`, `path`, `subject-pattern`, `header-record`, `double-colon-label`, `left-arrow`, `undirected-arrow`, `bidirectional-arrow`, `double-arrow`, `squiggle-arrow`. May carry `notes`. Valid gram. |
 
 ### 2.2 Expected table
 
@@ -50,7 +50,7 @@ The runner parses `frame.gram` with the `tree-sitter-gram` binding for its langu
 
 ### 2.5 Result reporting and skips
 
-Each package keeps a `skips.gram` next to its runner and writes a `conformance-results.gram` per run, in the same shapes the `gram-value` corpus uses: one node per skip or per result, with `status` of `passed`, `failed`, `skipped`, or `not-applicable`. A skipped case must still fail, and an unexpected pass fails the run. This repository carries its own copy of the result-matrix script, adapted from `gram-value`'s `scripts/gen-parity-matrix.py`; sharing one script between the repositories is not decided here.
+Each package keeps a `skips.gram` next to its runner and writes a `conformance-results.gram` per run, in the same shapes the `gram-value` corpus uses: one node per skip or per result, with `status` of `passed`, `failed`, `skipped`, or `not-applicable`. A skipped case must still fail, and an unexpected pass fails the run. A result-matrix generator, adapted from `gram-value`'s `scripts/gen-parity-matrix.py`, is added when a second runner exists; until then the results file and the runner's summary line are the report.
 
 ## 3. Alternatives Considered
 
@@ -70,7 +70,10 @@ Each package keeps a `skips.gram` next to its runner and writes a `conformance-r
 - The lint script runs over `frame.gram`, `diagnostics.gram`, and `case.gram`, and skips `input.gram`.
 - Provenance and the header record have no case kind yet (ADR-004; RFC-001 question 7.1).
 - The `anon-` prefix is reserved in corpus inputs only; real documents may use any identifier.
-- Follow-up work: seed the corpus with cases for each rule in ADR-002 and each code in ADR-003, then the Layer 2 runner.
+- `conformance/vocabulary.gram` lists the allowed diagnostic codes, severities and features. The runner fails on a name outside it and on a listed code or feature that no case uses.
+- The Rust runner reads `frame.gram` and `diagnostics.gram` with this crate's own `lower`, so its loader shares the class rules with the producer under test. A runner in another language reads them with its own `tree-sitter-gram` binding.
+- `gram lint --strict` over every file except `input.gram` is a separate check from the runner.
+- Follow-up work: a result-matrix generator once a second runner exists, a case kind for provenance (ADR-004), and a Layer 3 runner.
 
 ## 5. Related
 

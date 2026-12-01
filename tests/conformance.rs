@@ -1,0 +1,361 @@
+//! Runs the language-neutral conformance corpus (ADR-005) against this crate, which is a Layer 2 producer.
+//!
+//! A case is a directory `conformance/<topic>/<case-id>/` holding `input.gram`, `frame.gram`,
+//! `diagnostics.gram` and `case.gram`. The expected frame and diagnostics are gram, read here with this
+//! crate's own `lower` (so the loader shares the class rules with the producer under test); the input is
+//! given to `lower` byte for byte.
+
+use gram_frame::{lower, Row};
+use gram_value::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const GRAMMAR_VERSION: &str = "0.7.0";
+
+/// Features this producer does not support. A Layer 2 producer supports every feature.
+const UNSUPPORTED_FEATURES: &[&str] = &[];
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
+}
+
+#[derive(Debug, PartialEq)]
+struct Diag {
+    code: String,
+    severity: String,
+    start: usize,
+    end: usize,
+}
+
+struct Case {
+    id: String,
+    dir: PathBuf,
+    features: Vec<String>,
+    input: String,
+    frame: Vec<Row>,
+    diagnostics: Vec<Diag>,
+}
+
+/// The nodes of a gram file that must itself lower without diagnostics.
+fn read_nodes(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
+    let src = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            problems.push(format!("{}: {e}", path.display()));
+            return Vec::new();
+        }
+    };
+    let out = lower(&src);
+    for d in &out.diagnostics {
+        problems.push(format!("{}: {d}", path.display()));
+    }
+    out.frame.rows().to_vec()
+}
+
+fn string_prop(row: &Row, key: &str) -> Option<String> {
+    match row.props.get(key) {
+        Some(Value::String(s)) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    let mut parts = id.split('-');
+    parts.all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
+        && id.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+}
+
+/// The expected frame: one top-level pattern per row, in row order, with `anon-<row>` naming anonymous rows.
+fn read_frame(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
+    let src = fs::read_to_string(path).unwrap_or_default();
+    let mut rows = read_nodes(path, problems);
+
+    let mut parser = tree_sitter::Parser::new();
+    parser.set_language(&tree_sitter_gram::LANGUAGE.into()).unwrap();
+    let tree = parser.parse(&src, None).unwrap();
+    let mut c = tree.root_node().walk();
+    let top = tree
+        .root_node()
+        .named_children(&mut c)
+        .filter(|n| matches!(n.kind(), "node_pattern" | "subject_pattern" | "relationship_pattern" | "annotated_pattern"))
+        .count();
+    if top != rows.len() {
+        problems.push(format!(
+            "{}: {top} top-level patterns produce {} rows; an expected frame holds one flat pattern per row",
+            path.display(),
+            rows.len()
+        ));
+    }
+
+    for (i, row) in rows.iter_mut().enumerate() {
+        match row.id.as_deref() {
+            Some(id) if id == format!("anon-{i}") => row.id = None,
+            Some(id) if id.starts_with("anon-") => {
+                problems.push(format!("{}: row {i} is named {id}, expected anon-{i}", path.display()));
+            }
+            _ => {}
+        }
+    }
+    rows
+}
+
+fn read_diagnostics(path: &Path, problems: &mut Vec<String>) -> Vec<Diag> {
+    let mut out = Vec::new();
+    for (i, row) in read_nodes(path, problems).iter().enumerate() {
+        let span = match row.props.get("span") {
+            Some(Value::Range(r)) => match (r.lower(), r.upper()) {
+                (Some(Value::Integer(a)), Some(Value::Integer(b))) if *a >= 0 && b >= a => Some((*a as usize, *b as usize)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (code, severity) = (string_prop(row, "code"), string_prop(row, "severity"));
+        match (code, severity, span) {
+            (Some(code), Some(severity), Some((start, end))) if row.labels == ["Diagnostic"] => {
+                out.push(Diag { code, severity, start, end });
+            }
+            _ => problems.push(format!("{}: diagnostic {} needs label Diagnostic, code, severity and span", path.display(), i + 1)),
+        }
+    }
+    out
+}
+
+fn vocabulary(problems: &mut Vec<String>) -> BTreeMap<String, BTreeSet<String>> {
+    let mut v = BTreeMap::new();
+    for row in read_nodes(&root().join("conformance/vocabulary.gram"), problems) {
+        let names = match row.props.get("names") {
+            Some(Value::Array(items)) => items
+                .iter()
+                .filter_map(|i| if let Value::String(s) = i { Some(s.clone()) } else { None })
+                .collect(),
+            _ => BTreeSet::new(),
+        };
+        v.insert(row.id.unwrap_or_default(), names);
+    }
+    for group in ["codes", "severities", "features"] {
+        if !v.contains_key(group) {
+            problems.push(format!("vocabulary.gram has no `{group}`"));
+        }
+    }
+    v
+}
+
+fn load_cases(problems: &mut Vec<String>) -> Vec<Case> {
+    let vocab = vocabulary(problems);
+    let empty = BTreeSet::new();
+    let (codes, severities, features) = (
+        vocab.get("codes").unwrap_or(&empty),
+        vocab.get("severities").unwrap_or(&empty),
+        vocab.get("features").unwrap_or(&empty),
+    );
+
+    let corpus = root().join("conformance");
+    let version = fs::read_to_string(corpus.join("GRAMMAR_VERSION")).unwrap_or_default();
+    if version.trim() != GRAMMAR_VERSION {
+        problems.push(format!("conformance/GRAMMAR_VERSION is {:?}, the runner pins {GRAMMAR_VERSION}", version.trim()));
+    }
+
+    let mut topics: Vec<PathBuf> = fs::read_dir(&corpus).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    topics.sort();
+
+    let mut cases = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut used_codes = BTreeSet::new();
+    let mut used_features = BTreeSet::new();
+    for topic in topics {
+        let mut dirs: Vec<PathBuf> = fs::read_dir(&topic).unwrap().flatten().map(|e| e.path()).collect();
+        dirs.sort();
+        for dir in dirs {
+            let dir_name = dir.file_name().unwrap().to_string_lossy().to_string();
+            if !dir.is_dir() {
+                problems.push(format!("{}: only case directories belong in a topic", dir.display()));
+                continue;
+            }
+            let mut files: Vec<String> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+            files.sort();
+            if files != ["case.gram", "diagnostics.gram", "frame.gram", "input.gram"] {
+                problems.push(format!("{}: expected exactly case.gram, diagnostics.gram, frame.gram and input.gram, found {files:?}", dir.display()));
+                continue;
+            }
+            if !valid_id(&dir_name) {
+                problems.push(format!("{}: case ids are lower-case words joined by hyphens", dir.display()));
+            }
+            if !seen.insert(dir_name.clone()) {
+                problems.push(format!("{}: case id {dir_name} is used twice", dir.display()));
+            }
+
+            let case_rows = read_nodes(&dir.join("case.gram"), problems);
+            let mut case_features = Vec::new();
+            match case_rows.as_slice() {
+                [row] if row.id.as_deref() == Some("case") && row.labels == ["Case"] => {
+                    if !string_prop(row, "name").is_some_and(|n| !n.is_empty()) {
+                        problems.push(format!("{}: case.gram needs a name", dir.display()));
+                    }
+                    match row.props.get("features") {
+                        Some(Value::Array(items)) => {
+                            for i in items {
+                                if let Value::String(f) = i {
+                                    if !features.contains(f) {
+                                        problems.push(format!("{}: feature {f} is not in the vocabulary", dir.display()));
+                                    }
+                                    used_features.insert(f.clone());
+                                    case_features.push(f.clone());
+                                }
+                            }
+                        }
+                        _ => problems.push(format!("{}: case.gram needs a features array", dir.display())),
+                    }
+                }
+                _ => problems.push(format!("{}: case.gram holds one node (case:Case {{...}})", dir.display())),
+            }
+
+            let input = fs::read_to_string(dir.join("input.gram")).unwrap_or_else(|e| {
+                problems.push(format!("{}: {e}", dir.display()));
+                String::new()
+            });
+            if input.contains("anon-") {
+                problems.push(format!("{}: inputs do not use identifiers starting with anon-", dir.display()));
+            }
+
+            let frame = read_frame(&dir.join("frame.gram"), problems);
+            let diagnostics = read_diagnostics(&dir.join("diagnostics.gram"), problems);
+            for d in &diagnostics {
+                if !codes.contains(&d.code) {
+                    problems.push(format!("{}: code {} is not in the vocabulary", dir.display(), d.code));
+                }
+                if !severities.contains(&d.severity) {
+                    problems.push(format!("{}: severity {} is not in the vocabulary", dir.display(), d.severity));
+                }
+                used_codes.insert(d.code.clone());
+            }
+            cases.push(Case { id: dir_name, dir, features: case_features, input, frame, diagnostics });
+        }
+    }
+
+    for c in codes.difference(&used_codes) {
+        problems.push(format!("no case expects the code {c}"));
+    }
+    for f in features.difference(&used_features) {
+        problems.push(format!("no case uses the feature {f}"));
+    }
+    cases
+}
+
+/// One line per row and per diagnostic, so a failure shows what differed.
+fn describe(rows: &[Row], diags: &[Diag]) -> String {
+    let mut s = String::new();
+    for (i, r) in rows.iter().enumerate() {
+        let members: Vec<String> = r.members.iter().map(|m| m.to_string()).collect();
+        let props = if r.props.is_empty() { String::new() } else { format!(" {:?}", Value::Map(r.props.clone()).to_text()) };
+        let _ = writeln!(s, "  row {i}: {} id={:?} labels={:?}{props} members=[{}]", r.class, r.id, r.labels, members.join(","));
+    }
+    for d in diags {
+        let _ = writeln!(s, "  {} {} {}..{}", d.severity, d.code, d.start, d.end);
+    }
+    s
+}
+
+/// Run one case; `Err` holds what differed.
+fn run_case(case: &Case) -> Result<(), String> {
+    let out = lower(&case.input);
+    let actual_diags: Vec<Diag> = out
+        .diagnostics
+        .iter()
+        .map(|d| Diag {
+            code: d.code.as_str().to_string(),
+            severity: match d.severity {
+                gram_frame::Severity::Error => "error".into(),
+                gram_frame::Severity::Warning => "warning".into(),
+            },
+            start: d.span.start,
+            end: d.span.end,
+        })
+        .collect();
+    let violations = out.frame.validate();
+    if !violations.is_empty() {
+        return Err(format!("the frame violates its invariants: {violations:?}"));
+    }
+    if out.frame.rows() == case.frame.as_slice() && actual_diags == case.diagnostics {
+        Ok(())
+    } else {
+        Err(format!(
+            "expected:\n{}actual:\n{}",
+            describe(&case.frame, &case.diagnostics),
+            describe(out.frame.rows(), &actual_diags)
+        ))
+    }
+}
+
+fn load_skips(problems: &mut Vec<String>) -> BTreeMap<String, String> {
+    let mut skips = BTreeMap::new();
+    for row in read_nodes(&root().join("tests/skips.gram"), problems) {
+        match (string_prop(&row, "case"), string_prop(&row, "reason")) {
+            (Some(c), Some(r)) if row.labels == ["Skip"] => {
+                skips.insert(c, r);
+            }
+            _ => problems.push("tests/skips.gram: each skip is (id:Skip {case: ..., reason: \"...\"})".into()),
+        }
+    }
+    skips
+}
+
+fn quote(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[test]
+fn corpus() {
+    let mut problems = Vec::new();
+    let cases = load_cases(&mut problems);
+    let skips = load_skips(&mut problems);
+    let ids: BTreeSet<&str> = cases.iter().map(|c| c.id.as_str()).collect();
+    for c in skips.keys() {
+        if !ids.contains(c.as_str()) {
+            problems.push(format!("tests/skips.gram skips {c}, which is not a case"));
+        }
+    }
+    assert!(problems.is_empty(), "the corpus is malformed:\n{}", problems.join("\n"));
+
+    let mut results = String::from("// Written by tests/conformance.rs (ADR-005).\n");
+    let (mut passed, mut failed, mut skipped, mut na) = (0, 0, 0, 0);
+    let mut report = String::new();
+    for case in &cases {
+        let status;
+        if case.features.iter().any(|f| UNSUPPORTED_FEATURES.contains(&f.as_str())) {
+            na += 1;
+            let _ = writeln!(results, "({}:Result {{language: rust, status: not-applicable}})", case.id);
+            continue;
+        }
+        let outcome = run_case(case);
+        match (&outcome, skips.get(&case.id)) {
+            (Ok(()), None) => {
+                passed += 1;
+                status = "passed";
+            }
+            (Err(e), None) => {
+                failed += 1;
+                status = "failed";
+                let _ = writeln!(report, "FAILED {} ({})\n{e}", case.id, case.dir.display());
+            }
+            (Err(_), Some(reason)) => {
+                skipped += 1;
+                let _ = writeln!(results, "({}:Result {{language: rust, status: skipped, reason: {}}})", case.id, quote(reason));
+                continue;
+            }
+            (Ok(()), Some(_)) => {
+                failed += 1;
+                status = "failed";
+                let _ = writeln!(report, "UNEXPECTED PASS {}: remove it from tests/skips.gram", case.id);
+            }
+        }
+        let _ = writeln!(results, "({}:Result {{language: rust, status: {status}}})", case.id);
+    }
+
+    let target = root().join("target");
+    let _ = fs::create_dir_all(&target);
+    let _ = fs::write(target.join("conformance-results.gram"), results);
+    println!("conformance: {passed} passed, {failed} failed, {skipped} skipped, {na} not applicable");
+    assert!(failed == 0, "{report}");
+}

@@ -1,0 +1,1 @@
+(case:Case {name: "A squiggle arrow is a relationship", features: [squiggle-arrow]})

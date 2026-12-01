@@ -1,0 +1,2 @@
+(d1:Diagnostic {code: unresolved-reference, severity: warning, span: 0..3})
+(d2:Diagnostic {code: unresolved-reference, severity: warning, span: 10..13})

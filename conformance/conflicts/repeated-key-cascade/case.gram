@@ -1,0 +1,1 @@
+(case:Case {name: "Rows that depend on an invalid subject are dropped without further errors", features: []})

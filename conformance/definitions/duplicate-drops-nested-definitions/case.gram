@@ -1,0 +1,1 @@
+(case:Case {name: "Elements written inside a dropped duplicate go with it, and references to them are silent", features: []})

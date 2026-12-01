@@ -29,7 +29,7 @@ Walk the syntax tree in source order. For each element, decide whether it is a d
 - Annotations written before one pattern, such as `@a(1) @b(2) (n)`, make one annotation row whose record merges all of them. A leading `@@id:Label` gives that row its identifier and labels. A repeated key across them is a `duplicate-key`.
 - A reference is resolved only while a definition that contains it survives, so a reference inside a dropped duplicate adds no diagnostic of its own. A reference shared by two hops of a chain survives while either hop does.
 
-When an identifier is defined a second time, report `duplicate-definition` at the second definition and discard it, including its members and any elements nested in it. A subject with a repeated property key reports `duplicate-key`, produces no row, and marks its identifier invalid.
+When an identifier is defined a second time, report `duplicate-definition` at the second definition and discard it, including its members and any elements nested in it. A subject with a repeated property key reports `duplicate-key`, produces no row, and marks its identifier invalid. Like a dropped duplicate, it takes everything written inside it.
 
 ### 2.2 Step 2: resolve
 
@@ -43,7 +43,7 @@ A row with an unresolved member, or with a member resolved to nothing, is droppe
 
 ### 2.3 Step 3: derive classes
 
-Process rows in dependency order, members before containers. If any row is reachable from itself through members, report `containment-cycle` at the definition that closes the cycle, drop the rows on the cycle, and cascade as in step 2.
+Process rows in dependency order, members before containers. If any row is reachable from itself through members, report `containment-cycle` once per cycle, at the row on the cycle whose text starts last (so the report does not depend on where a traversal entered it), drop the rows on the cycle, and cascade as in step 2.
 
 Derive each row's class from its member count and members' classes:
 

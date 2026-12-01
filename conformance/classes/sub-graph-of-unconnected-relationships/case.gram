@@ -1,0 +1,1 @@
+(case:Case {name: "Unconnected relationships make a sub-graph, not an error", features: [subject-pattern]})

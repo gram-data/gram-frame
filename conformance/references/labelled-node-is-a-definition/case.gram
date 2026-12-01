@@ -1,0 +1,1 @@
+(case:Case {name: "A node with labels is a definition, not a reference", features: []})

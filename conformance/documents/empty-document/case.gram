@@ -1,0 +1,1 @@
+(case:Case {name: "An empty document has no rows and no diagnostics", features: []})

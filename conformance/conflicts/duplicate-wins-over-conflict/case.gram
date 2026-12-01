@@ -1,0 +1,1 @@
+(case:Case {name: "Two definitions of one identifier are a duplicate, not a class conflict", features: [subject-pattern]})

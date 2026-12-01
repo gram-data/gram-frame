@@ -1,0 +1,1 @@
+(d1:Diagnostic {code: containment-cycle, severity: error, span: 8..15})
