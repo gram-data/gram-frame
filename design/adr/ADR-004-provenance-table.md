@@ -1,0 +1,76 @@
+---
+id: ADR-004
+title: Provenance Table for Syntax-Level Facts
+status: proposed
+rfcs: [RFC-001]
+created: 2026-12-01
+---
+
+# ADR-004: Provenance Table for Syntax-Level Facts
+
+## 1. Context
+
+Gram text carries facts that the meaning of a document does not depend on, but that tools need. The relationship `(a)-[:KNOWS]->(b)` can be written with `-->`, `--`, `<-->`, `==>`, or `~~>`, and each spelling renders and edits differently. A label can follow `:` or `::`. An integer can be written `010`, `0x8`, or `8`. An error message needs the byte span of one key inside a record, not just of the whole element.
+
+A prototype typed layer over the `tree-sitter-gram` tree showed what a strict-subset loader needs beyond the element table: spans on tokens and identifiers (not only on patterns), the grammar node kind a value came from (octal is a spelling that a value forgets), arrow family and direction, and `:` versus `::`. Recording these in the element table would prevent Layer 3 parsers, which skip the tree, from emitting identical tables. Dropping them would make formatters, linters, and any profile that restricts arrow families impossible.
+
+## 2. Decision
+
+### 2.1 A second, optional table keyed by row handle
+
+Layer 2 can produce a **provenance table**. It is optional, produced only by Layer 2, and not part of the frame. A Layer 3 parser need not produce it, and conformance cases do not compare it.
+
+The table has one record per element row, joined on `row` (ADR-001):
+
+| Column | Type | Meaning |
+|---|---|---|
+| `row` | row handle | The element this record describes. |
+| `span` | byte range | The element's text. |
+| `spelling` | enum | How the element was written: `node`, `arrow`, `bracket`, `path`, `annotation-shorthand`, `bare-reference`. |
+| `id_span` | byte range or null | The identifier's text. |
+| `arrow` | record or null | For relationships written in arrow form: `family`, from the arrow's body character: `single` (`-`), `double` (`=`), or `squiggle` (`~`); and `direction`: `forward`, `backward`, `both`, or `none` (undirected). These follow the four arrow node kinds in the grammar (`undirected_arrow`, `left_arrow`, `right_arrow`, `bidirectional_arrow`). |
+| `label_seps` | list of `:` or `::` | One per entry of the row's `labels`. |
+| `label_spans` | list of byte range | One per label. |
+| `doc_comment` | byte range or null | The doc comment attached to the element. |
+
+### 2.2 Property provenance
+
+A second provenance table has one record per property, keyed by `(row, key)`:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `row`, `key` | handle, string | The property. |
+| `key_span`, `value_span` | byte range | The text of the key and of the value. |
+| `value_node_kind` | string | The syntax-tree node kind the value was lowered from (for example `octal_literal`). |
+
+Only top-level property values are recorded. Values nested inside arrays or maps have no provenance record; a path format for locating them is not decided here.
+
+### 2.3 Dropped elements have no provenance
+
+Elements that produce no row (invalid definitions, dropped duplicates) have no provenance record. Their location is carried by the diagnostic that reports them.
+
+### 2.4 Profiles that need provenance
+
+A profile that checks spelling (arrow family, `:` versus `::`) must run on Layer 2. A profile that checks only the element table can run on any conforming producer, so a Layer 3 parser can implement it.
+
+## 3. Alternatives Considered
+
+3.1. **Provenance columns inside the element table.** Rejected: Layer 3 parsers could not populate them, so the tables would differ between producers.
+
+3.2. **Attach source spans to each `gram-value` value.** Rejected: `gram-value` models values independent of any text, and spans in it would make equal values compare unequal.
+
+3.3. **Keep the syntax tree and let consumers read spelling from it.** Rejected: that is the arrangement the frame replaces, and it forces every consumer to depend on the tree.
+
+3.4. **One wide table for provenance, with property records nested.** Rejected: a row has a variable number of properties, so nesting makes the table ragged in DataFrame bindings.
+
+## 4. Consequences
+
+- Layer 2 emits more data than Layer 3, and callers who want only the frame can skip building provenance.
+- The enum values for `arrow` mirror the grammar's arrow forms, so a grammar change to the arrow set changes this table and needs an amendment.
+- No conformance cases cover provenance in the first corpus version. Layer 2's own unit tests carry that burden until a later ADR adds a case kind.
+- The header record is not covered; see RFC-001 question 7.1.
+
+## 5. Related
+
+- RFCs: RFC-001 (resolves the provenance-layout part of question 7.4).
+- ADR-001 (row handles).

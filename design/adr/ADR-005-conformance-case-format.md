@@ -1,0 +1,78 @@
+---
+id: ADR-005
+title: Conformance Case Format for Frames
+status: proposed
+rfcs: [RFC-001]
+created: 2026-12-01
+---
+
+# ADR-005: Conformance Case Format for Frames
+
+## 1. Context
+
+Every parser that produces a frame, whether Layer 2 in Rust or a direct-to-frame Layer 3 parser in another language, must give the same table and diagnostics for the same text. A case therefore pairs an input document, an expected table, and expected diagnostics, written in a notation that every language's test code can already read.
+
+Two forces constrain the format. First, many inputs are invalid gram (a syntax error, a repeated key), so the input cannot be a node inside a corpus file that itself must parse. Second, the expected table must show every row, including anonymous ones, with its class and members, yet it should not need a second notation. The sibling library `gram-value` keeps its corpus as gram files checked with `gram lint --strict` (the `tree-sitter-gram` command-line linter); the same tooling can validate everything here except the inputs.
+
+## 2. Decision
+
+### 2.1 One directory per case
+
+A case is a directory `conformance/<topic>/<case-id>/`, with `<case-id>` lower-case words joined by hyphens, unique across the corpus and never reused. It holds four files:
+
+| File | Content |
+|---|---|
+| `input.gram` | The document under test, byte for byte. May be invalid gram. Excluded from the lint. |
+| `frame.gram` | The expected element table (2.2). Valid gram. |
+| `diagnostics.gram` | The expected diagnostics (2.3). Valid gram. |
+| `case.gram` | One node `(case:Case {name: "...", features: [...]})`. `name` describes the case for a person; `features` is an array of symbols naming the syntax the input uses, from the corpus vocabulary (`annotation`, `path`, `bracket-relationship`, `undirected-arrow`, `double-arrow`, `squiggle-arrow`, `double-colon-label`, `header-record`). May carry `notes`. Valid gram. |
+
+### 2.2 Expected table
+
+`frame.gram` is a flat list of top-level subject patterns, one per row, in row order (ADR-001). Row `n` is the n-th pattern in the file.
+
+- A node row is written `(id:Labels {props})`.
+- Any other row is written `[id:Labels {props} | m1, m2]`, with members as bare identifiers.
+- A row without an author identifier has the identifier `anon-<row>`, where `<row>` is its handle. Input documents in the corpus never use identifiers starting with `anon-`; a corpus lint enforces this.
+- The class is not written. It is derived from the members by the ADR-002 rules and compared with the producer's `class` column, so a table whose rows disagree with their members cannot be written as an expected frame.
+
+The runner parses `frame.gram` with the `tree-sitter-gram` binding for its language, and compares the producer's table row by row: `id` (with `anon-<row>` standing for null), `class`, `labels`, `props`, and `members`. Property values are compared with the equality rules of `gram-value` (its ADR on value kinds and equality), so `1.0` and `1.00` follow whatever that ADR decides. Property keys are compared in source order, because the table records them in that order (ADR-001); labels likewise.
+
+### 2.3 Expected diagnostics
+
+`diagnostics.gram` has one node per diagnostic, in diagnostic order (ADR-003): `(d1:Diagnostic {code: duplicate-definition, severity: error, span: 12..18})`. `span` is a range of byte offsets, half-open. An empty file means no diagnostics.
+
+### 2.4 Pass rules
+
+- A Layer 2 producer passes when its table and diagnostics both equal the expected ones.
+- A Layer 3 producer follows ADR-003 2.3: equal for cases with no errors, first-error match for cases with errors.
+- A runner declares the features its producer supports. A case that lists any other feature is reported `not-applicable`, which is distinct from a skip. A strict-subset parser such as the `relate-gram` loader therefore declares only the features inside its subset and is checked only on cases within it.
+
+### 2.5 Result reporting and skips
+
+Each package keeps a `skips.gram` next to its runner and writes a `conformance-results.gram` per run, in the same shapes the `gram-value` corpus uses: one node per skip or per result, with `status` of `passed`, `failed`, `skipped`, or `not-applicable`. A skipped case must still fail, and an unexpected pass fails the run. This repository carries its own copy of the result-matrix script, adapted from `gram-value`'s `scripts/gen-parity-matrix.py`; sharing one script between the repositories is not decided here.
+
+## 3. Alternatives Considered
+
+3.1. **The input as a string property inside a gram file.** Rejected: escapes make multi-line inputs unreadable, and byte offsets for diagnostics would no longer be visible in the file.
+
+3.2. **One file per topic holding all cases, with inputs in quoted strings.** Rejected: invalid inputs would sit inside a file that lint must accept, and diffs of a single input would be hard to read.
+
+3.3. **Write the class on each expected row as a label or property.** Rejected: it duplicates what the members determine and allows an expected table that contradicts itself. The derived class doubles as a check on the case author.
+
+3.4. **Tagged JSON for the expected table.** Rejected: a second notation beside gram, and the RFC settled on gram.
+
+3.5. **Compare tables up to row renaming.** Rejected: see ADR-001.
+
+## 4. Consequences
+
+- Each language needs the `tree-sitter-gram` binding and a loader for `frame.gram` in its tests, as in the sibling corpus.
+- The lint script runs over `frame.gram`, `diagnostics.gram`, and `case.gram`, and skips `input.gram`.
+- Provenance and the header record have no case kind yet (ADR-004; RFC-001 question 7.1).
+- The `anon-` prefix is reserved in corpus inputs only; real documents may use any identifier.
+- Follow-up work: seed the corpus with cases for each rule in ADR-002 and each code in ADR-003, then the Layer 2 runner.
+
+## 5. Related
+
+- RFCs: RFC-001 (section 5.6).
+- ADR-001 (row order), ADR-002 (class derivation), ADR-003 (diagnostics and partial frames).

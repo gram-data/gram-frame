@@ -3,7 +3,7 @@ id: RFC-001
 title: Frame Model and Core Semantic Rules
 status: accepted
 created: 2026-11-21
-adrs: []
+adrs: [ADR-001, ADR-002, ADR-003, ADR-004, ADR-005]
 ---
 
 # RFC-001: Frame Model and Core Semantic Rules
@@ -113,4 +113,8 @@ Each conformance case is a gram input, an expected frame, and expected diagnosti
 
 ## 8. ADRs
 
-_(populated automatically as `/adr-create` links ADRs to this RFC)_
+- [ADR-001](../adr/ADR-001-frame-table-and-row-handles.md): Frame Table Columns and Row Handles
+- [ADR-002](../adr/ADR-002-resolution-and-lowering-algorithm.md): Two-Pass Resolution and Lowering Algorithm
+- [ADR-003](../adr/ADR-003-diagnostics-and-partial-frames.md): Diagnostic Shape, Codes, and Partial-Frame Conformance
+- [ADR-004](../adr/ADR-004-provenance-table.md): Provenance Table for Syntax-Level Facts
+- [ADR-005](../adr/ADR-005-conformance-case-format.md): Conformance Case Format for Frames
