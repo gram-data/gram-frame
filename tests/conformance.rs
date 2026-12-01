@@ -45,6 +45,13 @@ fn read_nodes(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
 
 /// Every row of a gram file that must itself lower without diagnostics, the frame row first.
 fn read_rows(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
+    read_rows_with(path, problems, false)
+}
+
+/// As `read_rows`. With `frame_ref`, the expected frame may name the frame row as `anon-0`, which no pattern can be
+/// written to define: a bare `(anon-0)` is appended so the name resolves, and that row is then removed and the
+/// members that pointed at it are pointed at row 0.
+fn read_rows_with(path: &Path, problems: &mut Vec<String>, frame_ref: bool) -> Vec<Row> {
     let src = match fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
@@ -52,11 +59,25 @@ fn read_rows(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
             return Vec::new();
         }
     };
-    let out = lower(&src);
+    let out = lower(&if frame_ref { format!("{src}\n(anon-0)\n") } else { src });
     for d in &out.diagnostics {
         problems.push(format!("{}: {d}", path.display()));
     }
-    out.frame.rows().to_vec()
+    let mut rows = out.frame.rows().to_vec();
+    if frame_ref {
+        match rows.pop() {
+            Some(last) if last.id.as_deref() == Some("anon-0") => {
+                let j = rows.len() as u32;
+                for m in rows.iter_mut().flat_map(|r| r.members.iter_mut()) {
+                    if *m == j {
+                        *m = 0;
+                    }
+                }
+            }
+            _ => problems.push(format!("{}: pattern named anon-0 is not allowed", path.display())),
+        }
+    }
+    rows
 }
 
 fn string_prop(row: &Row, key: &str) -> Option<String> {
@@ -75,7 +96,7 @@ fn valid_id(id: &str) -> bool {
 /// The expected frame: one top-level pattern per row, in row order, with `anon-<row>` naming anonymous rows.
 fn read_frame(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
     let src = fs::read_to_string(path).unwrap_or_default();
-    let mut rows = read_rows(path, problems);
+    let mut rows = read_rows_with(path, problems, true);
 
     let mut parser = tree_sitter::Parser::new();
     parser.set_language(&tree_sitter_gram::LANGUAGE.into()).unwrap();

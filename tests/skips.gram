@@ -1,2 +1,4 @@
 // Cases this package skips: `(skip-1:Skip {case: <case-id>, reason: "..."})`. A skipped case is still run and
 // must fail; one that passes is an unexpected pass and fails the run (ADR-005 2.5).
+
+(skip-frame-doc:Skip {case: frame-doc, reason: "Doc comment lowering is not implemented; RFC-002 is in review."})

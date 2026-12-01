@@ -1,0 +1,1 @@
+(case:Case {name: "A doc comment before the header documents the frame row", features: [doc-comment, header-record]})

@@ -7,4 +7,4 @@
 (severities:Vocabulary {names: [error, warning]})
 
 // Syntax a case's input uses. A producer that does not support a feature reports the case as not applicable.
-(features:Vocabulary {names: [annotation, path, subject-pattern, header-record, double-colon-label, left-arrow, undirected-arrow, bidirectional-arrow, double-arrow, squiggle-arrow]})
+(features:Vocabulary {names: [annotation, path, subject-pattern, header-record, doc-comment, double-colon-label, left-arrow, undirected-arrow, bidirectional-arrow, double-arrow, squiggle-arrow]})
