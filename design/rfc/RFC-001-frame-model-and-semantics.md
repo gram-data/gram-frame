@@ -60,7 +60,7 @@ A row's **class** is determined by its member count and its members' classes. It
 - `relationship`: two members, both `node`s.
 - `path`: two or more members, all `relationship`s, forming a connected walk (§5.4).
 - `sub-graph`: any other collection.
-- `document`: the document itself, row 0 (§5.7). It is the one row whose class is not derived from its members.
+- `frame`: the frame itself, row 0 (§5.7). It is the one row whose class is not derived from its members.
 
 Two spellings follow from this:
 
@@ -95,13 +95,13 @@ The element table carries only what the class and identity rules need, so that L
 
 Each conformance case is a gram input, an expected frame, and expected diagnostics. Expected frames are written in gram as a flat list of subject patterns whose members are bare-identifier references. Expected diagnostics are listed beside them with a code, severity, and source span.
 
-### 5.7 The document row
+### 5.7 The frame row
 
-A gram document is a single pattern whose record is the leading header record `{...}` and whose elements are the document's statements. The frame holds that pattern as row 0, class `document`, with no identifier, no labels, the header as its record, and no members. Its containment of every other row is implicit in the table, so the document row is the same for any spelling of the same elements. Whether an element is written as a top-level statement or inside another pattern is spelling: it does not change the frame, and no map, fold, or other operation over the frame depends on it. Where it matters to a tool, it belongs to provenance.
+A gram document is a single pattern whose record is the leading header record `{...}` and whose elements are the document's statements. The frame is that pattern unfolded into a table, and row 0 is the pattern itself: class `frame`, with no identifier, no labels, the header as its record, and no members. Its containment of every other row is implicit in the table, so the frame row is the same for any spelling of the same elements. Whether an element is written as a top-level statement or inside another pattern is spelling: it does not change the frame, and no map, fold, or other operation over the frame depends on it. Where it matters to a tool, it belongs to provenance.
 
-The header is read like any other record. A repeated key or a rejected value is an error, and the document row keeps every entry that was valid, with the first of a repeated key, so a mistake in the header never drops the rest of the document. A profile reads its declaration, such as `kind: ontology`, from this record. The document row is never dropped and never a member of another row's derivation; it can be the target of an annotation, which is how a comment on the whole document could be written.
+The header is read like any other record. A repeated key or a rejected value is an error, and the frame row keeps every entry that was valid, with the first of a repeated key, so a mistake in the header never drops the rest of the document. A profile reads its declaration, such as `kind: ontology`, from this record. The frame row is never dropped and never a member of another row's derivation; it can be the target of an annotation, which is how a comment on the whole document could be written.
 
-*Revision, 2026-12-01.* The header record was first left open as either a reserved row or metadata beside the table (question 7.1).
+*Revision, 2026-12-01.* The header record was first left open as either a reserved row or metadata beside the table (question 7.1). The class of row 0 was first called `document`; it is `frame` so that `doc` always means gramdoc, the documentation-comment language.
 
 ## 6. Alternatives Considered
 
@@ -115,7 +115,7 @@ The header is read like any other record. A repeated key or a rejected value is 
 
 ## 7. Open Questions
 
-7.1. **Leading metadata record.** Resolved in 5.7: the header record is the record of the document row, row 0.
+7.1. **Leading metadata record.** Resolved in 5.7: the header record is the record of the frame row, row 0.
 
 7.2. **Profile declaration.** Whether profiles are expressed as a declarative schema evaluated by Layer 2 or as a structured policy hook is left to a child ADR.
 

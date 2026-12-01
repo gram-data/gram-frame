@@ -20,9 +20,9 @@ pub enum Class {
     Path,
     /// Any other collection.
     SubGraph,
-    /// The document itself: row 0, the pattern that holds every other row. Its record is the document's header.
-    /// It is the only row of this class, it has no members, and its class is not derived.
-    Document,
+    /// The frame itself: row 0, the outermost pattern, which holds every other row. Its record is the header of the
+    /// text the frame was made from. It is the only row of this class, it has no members, and its class is not derived.
+    Frame,
 }
 
 impl Class {
@@ -34,7 +34,7 @@ impl Class {
             Class::Relationship => "relationship",
             Class::Path => "path",
             Class::SubGraph => "sub-graph",
-            Class::Document => "document",
+            Class::Frame => "frame",
         }
     }
 }
@@ -81,15 +81,15 @@ pub enum Violation {
         /// A row on the cycle.
         row: Handle,
     },
-    /// Row 0 is not the document row, or the frame has no rows.
-    MissingDocument,
-    /// A row other than row 0 has the class `document`.
-    StrayDocument {
+    /// Row 0 is not the frame row, or the frame has no rows.
+    MissingFrameRow,
+    /// A row other than row 0 has the class `frame`.
+    StrayFrameRow {
         /// The row.
         row: Handle,
     },
-    /// The document row has members. Its containment of every row is implicit.
-    DocumentHasMembers,
+    /// The frame row has members. Its containment of every row is implicit.
+    FrameRowHasMembers,
     /// A row's class differs from the class its members determine.
     ClassMismatch {
         /// The row.
@@ -133,16 +133,16 @@ impl Frame {
         let mut out = Vec::new();
         let n = self.rows.len();
 
-        if self.rows.first().map(|r| r.class) != Some(Class::Document) {
-            out.push(Violation::MissingDocument);
+        if self.rows.first().map(|r| r.class) != Some(Class::Frame) {
+            out.push(Violation::MissingFrameRow);
         }
         for (i, row) in self.rows.iter().enumerate().skip(1) {
-            if row.class == Class::Document {
-                out.push(Violation::StrayDocument { row: i as Handle });
+            if row.class == Class::Frame {
+                out.push(Violation::StrayFrameRow { row: i as Handle });
             }
         }
-        if self.rows.first().is_some_and(|r| r.class == Class::Document && !r.members.is_empty()) {
-            out.push(Violation::DocumentHasMembers);
+        if self.rows.first().is_some_and(|r| r.class == Class::Frame && !r.members.is_empty()) {
+            out.push(Violation::FrameRowHasMembers);
         }
 
         let mut seen = HashSet::new();
@@ -202,7 +202,7 @@ impl Frame {
         }
 
         for (i, row) in self.rows.iter().enumerate() {
-            if row.class == Class::Document {
+            if row.class == Class::Frame {
                 continue;
             }
             let shapes: Vec<Shape<Handle>> = row

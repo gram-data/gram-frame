@@ -3,7 +3,7 @@
 //! A case is a directory `conformance/<topic>/<case-id>/` holding `input.gram`, `frame.gram`,
 //! `diagnostics.gram` and `case.gram`. The expected frame and diagnostics are gram, read here with this
 //! crate's own `lower` (so the loader shares the class rules with the producer under test); the input is
-//! given to `lower` byte for byte. An expected frame's own header record is the document row's record.
+//! given to `lower` byte for byte. An expected frame's own header record is the frame row's record.
 
 use gram_frame::{lower, Row};
 use gram_value::Value;
@@ -38,12 +38,12 @@ struct Case {
     diagnostics: Vec<Diag>,
 }
 
-/// The elements of a gram file that must itself lower without diagnostics, without the document row.
+/// The elements of a gram file that must itself lower without diagnostics, without the frame row.
 fn read_nodes(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
     read_rows(path, problems).into_iter().skip(1).collect()
 }
 
-/// Every row of a gram file that must itself lower without diagnostics, the document row first.
+/// Every row of a gram file that must itself lower without diagnostics, the frame row first.
 fn read_rows(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
     let src = match fs::read_to_string(path) {
         Ok(s) => s,

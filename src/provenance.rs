@@ -24,8 +24,8 @@ pub enum Spelling {
     AnnotationShorthand,
     /// An implicit node created for a reference that no definition resolves.
     BareReference,
-    /// The document row, which spans the whole text and whose record is the header.
-    Document,
+    /// The frame row, which spans the whole text and whose record is the header.
+    Frame,
 }
 
 impl Spelling {
@@ -38,7 +38,7 @@ impl Spelling {
             Spelling::Path => "path",
             Spelling::AnnotationShorthand => "annotation-shorthand",
             Spelling::BareReference => "bare-reference",
-            Spelling::Document => "document",
+            Spelling::Frame => "frame",
         }
     }
 }

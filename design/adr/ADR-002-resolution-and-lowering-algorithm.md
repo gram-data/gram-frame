@@ -20,7 +20,7 @@ Lowering runs in four steps over the whole document. Steps are logical; an imple
 
 ### 2.1 Step 1: collect
 
-Create the document row first, from the header record at the root of the syntax tree: every valid entry is kept, a repeated key keeps its first value and reports `duplicate-key`, and a rejected value reports `invalid-value` and is left out. A header with a syntax error gives an empty record. The document row is never dropped and has no members.
+Create the frame row first, from the header record at the root of the syntax tree: every valid entry is kept, a repeated key keeps its first value and reports `duplicate-key`, and a rejected value reports `invalid-value` and is left out. A header with a syntax error gives an empty record. The frame row is never dropped and has no members.
 
 Then walk the syntax tree in source order. For each element, decide whether it is a definition or a reference and record it:
 
@@ -53,7 +53,7 @@ A row with an unresolved member, or with a member resolved to nothing, is droppe
 
 Process rows in dependency order, members before containers. If any row is reachable from itself through members, report `containment-cycle` once per cycle, at the row on the cycle whose text starts last (so the report does not depend on where a traversal entered it), drop the rows on the cycle, and cascade as in step 2.
 
-Row 0 is the `document` and is not derived. Derive every other row's class from its member count and members' classes:
+Row 0 has the class `frame`, which is not derived. Derive every other row's class from its member count and members' classes:
 
 | Members | Class |
 |---|---|

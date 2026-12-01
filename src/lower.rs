@@ -213,7 +213,7 @@ impl<'s> Doc<'s> {
     // ---- step 1: collect --------------------------------------------------------------------
 
     fn collect(&mut self, root: Node<'_>) {
-        // The document is a pattern whose record is the header. It is always row 0, and it never has members.
+        // The frame row is the outermost pattern and its record is the header. It is always row 0, and it never has members.
         let header = root.child_by_field_name("root").filter(|r| !bad(*r));
         let (props, raw_props, _) = match header {
             Some(record) => {
@@ -223,7 +223,7 @@ impl<'s> Doc<'s> {
             None => (Map::default(), Vec::new(), true),
         };
         let doc = Subject { raw_props, ..Subject::anonymous(Some(props)) };
-        let d = self.new_def(doc, 0..self.src.len(), RANK_CONTAINER, None, Spelling::Document);
+        let d = self.new_def(doc, 0..self.src.len(), RANK_CONTAINER, None, Spelling::Frame);
         debug_assert_eq!(d, 0);
 
         let mut c = root.walk();
@@ -736,7 +736,7 @@ impl<'s> Doc<'s> {
                 continue;
             }
             if d == 0 {
-                class[0] = Some(Class::Document);
+                class[0] = Some(Class::Frame);
                 continue;
             }
             let mut shapes: Vec<Shape<usize>> = Vec::new();

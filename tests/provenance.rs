@@ -261,11 +261,11 @@ fn provenance_spans_stay_inside_the_document() {
 }
 
 #[test]
-fn the_document_row_spans_the_text_and_its_header_properties_are_recorded() {
+fn the_frame_row_spans_the_text_and_its_header_properties_are_recorded() {
     let src = "{kind: \"x\", n: 010}\n(a:N)";
     let out = lower(src);
     let doc = &out.provenance.rows()[0];
-    assert_eq!(doc.spelling, Spelling::Document);
+    assert_eq!(doc.spelling, Spelling::Frame);
     assert_eq!(doc.span, 0..src.len());
     assert_eq!((doc.id_span.is_none(), doc.arrow.is_none(), doc.label_spans.is_empty()), (true, true, true));
     let props = out.provenance.props_of(0);
