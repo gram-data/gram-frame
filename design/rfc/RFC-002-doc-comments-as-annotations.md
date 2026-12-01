@@ -21,22 +21,22 @@ adrs: []
 (Person)
 ```
 
-In gram, an **annotation** is a pattern whose single member is the annotated thing, written either as `@key(value) (x)` or as `[{key: value} | x]`. Gramdoc is sugar for annotation: every doc comment can be written without the comment as `[<doc> | target]`, where `<doc>` is a subject whose record carries what the comment says. The frame (a flat table with one row per element, defined by the first RFC in this repository) is built so that spelling does not change the table. A doc comment and its annotation form should therefore produce the same rows.
+In gram, an **annotation** is a pattern whose single member is the annotated thing, written either as `@key(value) (x)` or as `[{key: value} | x]`. Gramdoc is sugar for annotation: every doc comment can be written without the comment as `[<doc> | target]`, where `<doc>` is a subject whose record carries what the comment says. The frame is a flat table with one row per element, built so that spelling does not change the table: an annotation written either way produces the same rows. A doc comment and its annotation form should therefore produce the same rows, up to handle numbering (the position of each row in the table).
 
-This RFC settles that doc comments lower to annotation rows in the frame, which comments attach to which elements, how several comments on one element combine, and what is reported when a comment cannot be read. The exact fields, labels, and diagnostic codes belong to child ADRs.
+Doc comments lower to annotation rows in the frame. The remaining questions are which comments attach to which elements, how several comments on one element combine, and what is reported when a comment cannot be read. The exact fields, labels, and diagnostic codes belong to child ADRs.
 
 ## 2. Problem / Motivation
 
-Doc comments are comments today. The syntax tree treats a `/** ... */` block as an extra node that can appear anywhere, and the frame's provenance records at most the span of the comment nearest each element. The meaning inside the comment reaches no consumer unless that consumer parses it again.
+Doc comments are comments today. The syntax tree treats a `/** ... */` block as an extra node that can appear anywhere, and the frame's provenance (an optional table of syntax-level facts about each row) records at most the span of the comment nearest each element. The meaning inside the comment reaches no consumer unless that consumer parses it again.
 
-- **Readers drop the meaning.** The `tree-sitter-gram` gramdoc proposal records that the Rust library `pattern-rs` discards comments when it lowers a document, so a description written as a doc comment does not survive into its pattern model.
+- **Readers drop the meaning.** The gramdoc proposal (`proposals/tree-sitter-gramdoc.md` in the `tree-sitter-gram` repository) reports, from reading the code and not running it, that the Rust library `pattern-rs` discards comments when it lowers a document, so a description written as a doc comment would not survive into its pattern model.
 - **Each consumer re-reads comments.** The `gram-ontology` profile (a convention for writing ontologies in plain gram) defines how a doc comment becomes a `[:Doc {...} | target]` pattern, and its checks include "a doc comment that has no target". That reading is specific to the profile. Another tool that wants descriptions or aliases has to repeat it, and the attachment rules are written as a proposal, not as a specification.
 - **Two spellings, no guarantee.** The profile's own text rejects "meaning only in doc comments" because generic parsers drop comments, so authors may write the same meaning as `[:Doc {...} | Person]`. Nothing states that the comment and the pattern form mean the same thing, or what happens when a document holds both.
-- **Open attachment questions.** The proposal leaves attachment to "an adjacency convention over the syntax tree" and lists as open how a comment before an annotation, an orphan comment, and several comments in a row behave. Implementations that choose differently produce different documentation for the same text.
+- **Open attachment questions.** The gramdoc proposal makes attachment a consumer rule over adjacency and offers four rules, but lists the question as open. Orphan comments, comments before annotations, and stacked comments are covered only by those proposed rules, so implementations that choose differently produce different documentation for the same text.
 
 ## 3. Goals
 
-1. **Equivalence of spellings.** A doc comment and its pattern form yield the same rows, in line with the frame's rule that spelling does not change the table.
+1. **Equivalence of spellings.** A doc comment and its pattern form yield the same rows, up to handle numbering, when the pattern form is written where the comment was, in line with the frame's rule that spelling does not change the table.
 2. **Deterministic attachment.** Which element each comment documents, including through annotations, chains, and bracket members, follows rules a conformance case can check.
 3. **Accumulating documentation.** Several comments on one element each produce their own documentation, none overrides another, and a language variant is one more of them.
 4. **Language as a field.** The `@language` tag of a comment becomes a field of its documentation, readable without inspecting anything the comment is attached to.
@@ -45,7 +45,7 @@ Doc comments are comments today. The syntax tree treats a `/** ... */` block as 
 
 ## 4. Non-Goals
 
-- **Changing gramdoc or the gram grammar.** Both grammars stay as they are; this RFC defines how their output is read.
+- **Changing gramdoc or the gram grammar.** Both grammars stay as they are; the work is in how their output is read.
 - **Markdown semantics.** Descriptions are Markdown text. How a consumer renders or parses it is its own business.
 - **Profile behavior.** Reading a comment through the annotations that wrap a definition, placing documentation inside each graph that contains a definition, and checking that a documented property exists on a particular kind of element belong to profiles such as the ontology profile.
 - **Comments on properties.** A property is a field of a record, not a row, so a comment before a property documents nothing. Properties are documented by `@property` tags in the element's own comment.
@@ -66,15 +66,15 @@ Each doc comment lowers to one annotation row: a row with exactly one member, th
 is the same document as
 
 ```gram
-(Person)
 [:Doc {`@description`: "A human individual."} | Person]
+(Person)
 ```
 
-An explicit `[:Doc {...} | Person]` written by hand and a comment that lowers to the same pattern are indistinguishable in the table. Provenance records which spelling each row had.
+An explicit `[:Doc {...} | Person]` written by hand and a comment that lowers to the same pattern differ only in provenance, which records the spelling each row had.
 
 ### 5.2 One `Doc` per comment
 
-The annotation's record carries the comment's content in reserved fields whose names begin with `@`, which a user-defined property cannot share because a record key beginning with `@` is reserved for metadata:
+The annotation's record carries the comment's content in reserved fields whose names begin with `@`. Within a `Doc` record that prefix marks metadata, so the fields cannot collide with the names of the properties it documents; a documented property whose own name begins with `@` is an edge that child decisions have to settle:
 
 - the description, as Markdown text;
 - the language, from a `@language` tag, as a field of the same name;
@@ -94,7 +94,9 @@ A comment documents the element that follows it, following the gramdoc proposal'
 - Only a comment immediately before an element attaches. A plain `//` or `/* */` comment between them breaks the attachment, and the doc comment is then an orphan.
 - In a chain of hops, a comment before the chain documents the chain's first row (the path, or the only relationship). A comment between hops documents nothing.
 - Several doc comments in a row before one element each lower to their own `Doc`, in source order.
+- A comment before a reference documents the row the reference resolves to, including an implicit node. A comment before a reference that resolves to no row is an orphan.
 - A comment with no element after it in its container is an orphan and is reported.
+- A comment before an explicit `[:Doc ...]` pattern documents that annotation, like any other element. Whether it should instead fill the `Doc` is open (7.7).
 
 ### 5.4 Accumulation and language
 
@@ -110,13 +112,13 @@ Two conditions are reported with source positions: a doc comment with no target,
 
 ### 5.7 Existing decisions this affects
 
-Accepted and proposed decisions in this repository assume that comments carry no meaning, and would change if this RFC is accepted:
+Accepted and proposed decisions in this repository assume that comments carry no meaning. Accepting this direction would change them:
 
 - The provenance table (the optional table of syntax-level facts about each row) has a `doc_comment` field that becomes derivable: a row's documentation is the `Doc` rows that target it, and the span of each comment lives on those rows.
 - Row numbering has to say where `Doc` rows fall. An annotation starts at its comment, before the element it documents.
 - The diagnostic catalog gains the two conditions in 5.6, and the conformance vocabulary gains the `doc-comment` feature.
 
-These are noted here only. The amendments follow once this RFC is accepted.
+The amendments follow once the direction is accepted.
 
 ## 6. Alternatives Considered
 
@@ -133,13 +135,15 @@ These are noted here only. The amendments follow once this RFC is accepted.
 
 7.2. **Order of `@element` tags.** The nth `@element` tag documents the nth member of the documented pattern. For a reversed arrow such as `(a)<-[:R]-(b)` the frame lists the endpoints in arrow order, `[b, a]`, which differs from text order. The gramdoc proposal's wording points to member order. This needs confirming with the gramdoc authors. The field names for per-element documentation and for the first-line `name` are also open.
 
-7.3. **Document-level doc comments.** A comment before the leading header record describes the whole document and has no `[<doc> | target]` form while the header is not a row. It depends on the header-record question in the first RFC.
+7.3. **Document-level doc comments.** A comment before the leading header record describes the whole document and has no `[<doc> | target]` form while the header is not a row. It depends on the header-record question left open in RFC-001 (7.1).
 
 7.4. **Where documentation checks live.** Whether a documented property or label that the element lacks, and a count of `@element` tags that differs from the member count, are universal diagnostics or profile and linter checks.
 
 7.5. **Pinning the gramdoc grammar.** Lowering makes the gramdoc grammar a dependency of Layer 2, so a grammar release can change what a comment means. How versions are pinned and upgraded, as the corpus already does for the gram grammar, is open.
 
 7.6. **Ownership of the `Doc` shape.** The ontology profile currently specifies the reading of a comment into a `Doc`. If the shape becomes universal, that profile text should point to it and keep only profile rules. The timing and editing of that profile text is open.
+
+7.7. **A comment before an explicit `Doc`.** The ontology profile writes a language variant as a comment followed by `[:Doc | Person]`, and says the comment fills that `Doc`. Under the attachment rules the comment documents the annotation `[:Doc | Person]` instead, producing a `Doc` of a `Doc` that carries the language while the `Doc` of `Person` stays empty. Whether a comment before an annotation with the `Doc` label fills it, and whether that is a universal rule or the profile's, is open.
 
 ## 8. ADRs
 
