@@ -38,4 +38,4 @@ Skills live in `.agents/skills/` and are symlinked from `.claude/skills/`.
 
 ## Build and test
 
-`cargo test` builds the crate and runs the tests in `tests/`; `cargo clippy --all-targets` should stay clean. Validate any `.gram` files with the `gram` CLI from `tree-sitter-gram` (`gram lint --strict <paths>`). For the corpus: `gram lint --strict conformance/vocabulary.gram $(find conformance -name frame.gram -o -name diagnostics.gram -o -name case.gram)`; `input.gram` files may be invalid gram on purpose.
+`cargo test` builds the library and the `gram-frame` command (`cli/`, ADR-006) and runs their tests; `cargo run -p gram-frame-cli -- check <paths>` and `-- table --format gram <paths>` exercise the frame on any file; `cargo clippy --workspace --all-targets` should stay clean. Validate any `.gram` files with the `gram` CLI from `tree-sitter-gram` (`gram lint --strict <paths>`). For the corpus: `gram lint --strict conformance/vocabulary.gram $(find conformance -name frame.gram -o -name diagnostics.gram -o -name case.gram)`; `input.gram` files may be invalid gram on purpose.

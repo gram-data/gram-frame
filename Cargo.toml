@@ -11,3 +11,7 @@ publish = false
 gram-value = "0.2.0"
 tree-sitter = "0.25"
 tree-sitter-gram = "=0.7.0"
+
+[workspace]
+members = ["cli"]
+default-members = [".", "cli"]
