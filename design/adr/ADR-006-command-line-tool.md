@@ -14,6 +14,8 @@ created: 2026-12-01
 
 The gram toolchain already has a command-line entry point to plug into. The `gram` binary (built from the `tree-sitter-gram` repository) offers `gram lint` for parse and semantic errors and dispatches any other subcommand to an executable named `gram-<name>` that it finds on `PATH`, forwarding the arguments and the exit code. `gram extension install <name>` fetches such an executable from the GitHub Releases of a repository listed in a registry (`gram-data/gram-extensions`); `gram-lsp` and `gram-ontology` are installed that way. `gram lint --json` prints diagnostics in a versioned JSON envelope whose Rust types live in the published crate `gram-diagnostics`.
 
+Coding agents are a second audience. An agent that writes gram needs to know that the tool exists, when to run it, and how to read what it prints. Both `gram` and the `relate` database CLI answer that with a `skill install` command: it copies one embedded `SKILL.md` (the file format that agent tools such as Claude Code, Cursor and Gemini CLI load as instructions) into each detected agent's skills directory. The `gram` skill covers gram syntax and says nothing about the frame's rules.
+
 Two forces shape the design:
 
 - **The `gram` binary is expected to move.** It is likely to leave `tree-sitter-gram` for a repository of its own. A tool that is compiled into it, links against its internals, or lives in its source tree would have to move with it.
@@ -25,7 +27,7 @@ The tool serves the parent RFC's goal of conformance testability: it makes the f
 
 ### 2.1 An independent executable that `gram` can dispatch to
 
-The tool is an executable named `gram-frame` with subcommands `check` and `table` (2.2, 2.3). It is complete without `gram`: all behavior lives in the executable, and `gram` contributes only the name. Run as `gram-frame check file.gram`, it needs nothing else installed. After it is on `PATH`, or installed through the extension registry, `gram frame check file.gram` runs the same program through `gram`'s existing dispatch. The tool follows the extension conventions (a `gram-<name>` executable, release archives named `<bin>-<target-triple>.<ext>`, exit code forwarded) and uses no `gram` code, configuration, or environment variable. Whether `gram` is built from `tree-sitter-gram` or from a successor repository has no effect on it.
+The tool is an executable named `gram-frame` with subcommands `check`, `table` and `skill` (2.2, 2.3, 2.6). It is complete without `gram`: all behavior lives in the executable, and `gram` contributes only the name. Run as `gram-frame check file.gram`, it needs nothing else installed. After it is on `PATH`, or installed through the extension registry, `gram frame check file.gram` runs the same program through `gram`'s existing dispatch. The tool follows the extension conventions (a `gram-<name>` executable, release archives named `<bin>-<target-triple>.<ext>`, exit code forwarded) and uses no `gram` code, configuration, or environment variable. Whether `gram` is built from `tree-sitter-gram` or from a successor repository has no effect on it.
 
 A registry entry (`name = "frame"`, `github = "gram-data/gram-frame"`, `bin = "gram-frame"`) is added to `gram-extensions` when the first release is cut. It is not a precondition for using or testing the tool.
 
@@ -63,6 +65,19 @@ The CLI package can therefore be lifted into its own repository by moving the di
 
 The CLI's integration tests run the built binary over the whole corpus. For each case that the library passes, `table --format gram` on the case's `input.gram` must read back, under the runner's rules for `frame.gram`, as the same rows as the case's expected frame, and `check --json` must report the case's expected diagnostics, with each expected byte span converted to line and UTF-16 character by an independent implementation of the rule in 2.2, so that the conversion is itself tested. This checks the printer, the position conversion, and the exit codes against the corpus, and keeps the `gram` output from drifting from the notation ADR-005 defines. A few further tests cover input handling (standard input, `-e`, directories) and the exit codes.
 
+### 2.6 An installable agent skill
+
+The executable carries an agent skill named `gram-frame` and installs it with `gram-frame skill`, which follows the behavior of `relate skill`:
+
+- `install` copies the bundle into the skills directory of every detected agent, as `<skills dir>/gram-frame/`. `list` prints each agent's install state and path. `remove` deletes the installed copy. `check` compares each installed copy with the bundle embedded in the running executable, byte for byte, and exits 1 on any difference and 0 otherwise. `--agent <name>` limits any of them to one agent.
+- The agents are the ones `relate skill` handles (Claude Code, Cursor, Gemini CLI, Antigravity, Vibe), each with its own skills directory; an agent counts as detected when its configuration directory exists. The list is data in the tool and can grow without a change to this decision.
+- An installed directory carries a marker file, `.gram-frame-installed`. `install` replaces, and `remove` deletes, only a directory that has the marker. A directory named `gram-frame` without it is left alone and reported, and `--force` overrides that for `install` and `remove`.
+- The bundle is embedded in the executable at build time and installed from there, so `skill install` works with no network, no clone, and no `gram`. It does not use `gram skill`, which installs a single skill named `gram`.
+- The bundle is `SKILL.md`, with reference files beside it if the content outgrows one file. Its front matter gives the name `gram-frame`, a description that names the triggers (writing, editing or validating `.gram` files, and any frame diagnostic), the compatibility note that the `gram-frame` command must be installed, and a version equal to the executable's.
+- The content covers: when to run `check` (after writing or editing gram) and how to read its lines, exit statuses and `--json`; that each diagnostic ends with a `help:` line to apply before retrying; the identity rules in a form an author can follow (a definition carries content, a bare appearance restates or references, identifiers are document-wide), with the usual fix for every code in the ADR-003 catalog; how to use `table` to check that a document says what was meant, including `--format gram`; and a pointer to the `gram` skill for syntax.
+
+The skill is tested like the rest of the tool. A test installs it into a scratch home directory (the tool resolves agent directories from `HOME`), then checks `list`, `check` (clean, then after an edit to the installed file), `remove`, and the refusal to touch an unmarked directory. A second test requires that every code named in the conformance vocabulary appears in `SKILL.md`, so a new code cannot ship without guidance for agents.
+
 ## 3. Alternatives Considered
 
 3.1. **A `frame` subcommand built into `gram`.** Rejected: `gram` would depend on `gram-frame`, which depends on `tree-sitter-gram`, so the repository that holds `gram` today would depend on a crate that depends on it, and the subcommand would have to move with `gram`. Dispatch to an executable gives the same command line without either coupling.
@@ -79,6 +94,12 @@ The CLI's integration tests run the built binary over the whole corpus. For each
 
 3.7. **Putting `check` under the name `lint`.** Rejected: `gram lint` already exists and is built in, so `gram frame lint` and `gram lint` would give different results for one input, and the dispatch rules give built-in commands precedence with no way to select between the two. The frame's checks are also a different set: they are ADR-003's codes, not `gram lint`'s.
 
+3.8. **Installing the skill only through `gram skill install`.** Rejected: that command installs one skill, named `gram`, so a second skill would need changes to `gram`, which the tool does not depend on and which is expected to move. Embedding the bundle in `gram-frame` also keeps the skill matched to the executable that runs.
+
+3.9. **Keeping the skill as a file in the repository for people to copy.** Rejected: copies drift from the executable with nothing to detect it, and there is no uninstall. `skill check` exists to catch that drift.
+
+3.10. **Folding the frame guidance into the `gram` skill.** Rejected: that skill lives in the repository that is expected to move, and a reader who has only `gram` installed would be told to run a command they do not have.
+
 ## 4. Consequences
 
 - The frame can be run on any file today (`cargo run -p gram-frame-cli -- check file.gram`) without a release, and its output can be compared with `gram lint` on the same input.
@@ -87,7 +108,9 @@ The CLI's integration tests run the built binary over the whole corpus. For each
 - The name `gram-frame` now means the project, the library, and the executable. The package for the executable is `gram-frame-cli` to keep the crates distinguishable; documents say "the `gram-frame` command" for the executable.
 - Computing character and UTF-16 columns in the CLI keeps the library's spans as they are, and every consumer that needs those columns repeats the computation. If a second consumer appears, a helper belongs in the library.
 - The JSON `rule` and `tool` values and the table schema are public once released. Changing them after the first release needs a schema version bump.
-- Follow-up work: the registry entry and release workflow for the executable (2.1), a decision on whether `gram lint` should call the library directly once both settle, and the language server of 3.4.
+- The skill is a second place where the diagnostic codes and the exit statuses are written down. The vocabulary test catches a missing code but not a wrong explanation, so changes to a diagnostic's meaning have to update `SKILL.md` as well.
+- The skill's wording is part of what the tool delivers: an agent follows it. Writing and reviewing it is a task of its own, and the agent locations list needs upkeep as agents change where they read skills.
+- Follow-up work: the content of `SKILL.md`, the registry entry and release workflow for the executable (2.1), a decision on whether `gram lint` should call the library directly once both settle, and the language server of 3.4.
 
 ## 5. Related
 
