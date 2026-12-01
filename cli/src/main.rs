@@ -4,6 +4,7 @@
 mod input;
 mod position;
 mod print;
+mod skill;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -28,6 +29,8 @@ enum Command {
     Check(CheckArgs),
     /// Print the frame a document lowers to
     Table(TableArgs),
+    /// Install, list, check or remove the agent skill
+    Skill(skill::SkillArgs),
 }
 
 #[derive(Args)]
@@ -211,5 +214,12 @@ fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Check(a) => check(a),
         Command::Table(a) => table(a),
+        Command::Skill(a) => match skill::run(a) {
+            Ok(code) => ExitCode::from(code),
+            Err((code, message)) => {
+                eprintln!("{message}");
+                ExitCode::from(code)
+            }
+        },
     }
 }
