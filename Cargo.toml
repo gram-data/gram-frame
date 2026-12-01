@@ -1,0 +1,13 @@
+[package]
+name = "gram-frame"
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.75"
+description = "The semantic layer of the gram notation: a flat, classified element table (the frame) and the lowering that produces it"
+license = "MIT"
+publish = false
+
+[dependencies]
+gram-value = "0.2.0"
+tree-sitter = "0.25"
+tree-sitter-gram = "=0.7.0"

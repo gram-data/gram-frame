@@ -1,0 +1,110 @@
+//! Diagnostics (ADR-003): what went wrong, where, and whether the document is still valid.
+
+use std::fmt;
+use std::ops::Range;
+
+/// Whether a diagnostic makes the document invalid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Severity {
+    /// The document is invalid.
+    Error,
+    /// The document is valid.
+    Warning,
+}
+
+/// The stable code of a diagnostic: the catalog of ADR-003 2.2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Code {
+    /// The syntax tree has an `ERROR` node.
+    SyntaxError,
+    /// The syntax tree has a `MISSING` node.
+    MissingToken,
+    /// An identifier is defined a second time; the later definition is dropped.
+    DuplicateDefinition,
+    /// A record repeats a property key.
+    DuplicateKey,
+    /// A node reference resolves to a definition whose class is not `node`.
+    ClassConflict,
+    /// A bare-identifier member has no definition.
+    UnresolvedMember,
+    /// A row contains itself through its members.
+    ContainmentCycle,
+    /// A node reference has no definition; an implicit node was created.
+    UnresolvedReference,
+    /// A property value that `gram-value` rejects (an invalid tag, a malformed range, ...).
+    InvalidValue,
+}
+
+impl Code {
+    /// The code as written in diagnostics and conformance files.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Code::SyntaxError => "syntax-error",
+            Code::MissingToken => "missing-token",
+            Code::DuplicateDefinition => "duplicate-definition",
+            Code::DuplicateKey => "duplicate-key",
+            Code::ClassConflict => "class-conflict",
+            Code::UnresolvedMember => "unresolved-member",
+            Code::ContainmentCycle => "containment-cycle",
+            Code::UnresolvedReference => "unresolved-reference",
+            Code::InvalidValue => "invalid-value",
+        }
+    }
+
+    /// The severity every diagnostic with this code carries.
+    pub fn severity(self) -> Severity {
+        match self {
+            Code::UnresolvedReference => Severity::Warning,
+            _ => Severity::Error,
+        }
+    }
+}
+
+impl fmt::Display for Code {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// One problem found in a document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    /// What went wrong.
+    pub code: Code,
+    /// Whether the document is invalid because of it.
+    pub severity: Severity,
+    /// The text concerned, as half-open UTF-8 byte offsets into the document.
+    pub span: Range<usize>,
+    /// The line of `span.start`, counted from 1.
+    pub line: usize,
+    /// The column of `span.start` in UTF-8 bytes from the start of its line, counted from 1.
+    pub column: usize,
+    /// Text for a person; not part of the contract.
+    pub message: String,
+}
+
+impl Diagnostic {
+    pub(crate) fn new(src: &str, code: Code, span: Range<usize>, message: impl Into<String>) -> Self {
+        let before = &src.as_bytes()[..span.start.min(src.len())];
+        let line = 1 + before.iter().filter(|&&b| b == b'\n').count();
+        let line_start = before.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+        Diagnostic {
+            code,
+            severity: code.severity(),
+            span,
+            line,
+            column: before.len() - line_start + 1,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let sev = match self.severity {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+        };
+        write!(f, "{}:{}: {sev}[{}]: {}", self.line, self.column, self.code, self.message)
+    }
+}

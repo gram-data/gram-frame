@@ -36,7 +36,7 @@ A case is a directory `conformance/<topic>/<case-id>/`, with `<case-id>` lower-c
 - A row without an author identifier has the identifier `anon-<row>`, where `<row>` is its handle. Input documents in the corpus never use identifiers starting with `anon-`; a corpus lint enforces this.
 - The class is not written. It is derived from the members by the ADR-002 rules and compared with the producer's `class` column, so a table whose rows disagree with their members cannot be written as an expected frame.
 
-The runner parses `frame.gram` with the `tree-sitter-gram` binding for its language, and compares the producer's table row by row: `id` (with `anon-<row>` standing for null), `class`, `labels`, `props`, and `members`. Property values are compared with the equality rules of `gram-value` (its ADR on value kinds and equality), so `1.0` and `1.00` follow whatever that ADR decides. Property keys are compared in source order, because the table records them in that order (ADR-001); labels likewise.
+The runner parses `frame.gram` with the `tree-sitter-gram` binding for its language, and compares the producer's table row by row: `id` (with `anon-<row>` standing for null), `class`, `labels`, `props`, and `members`. Property values are compared with the equality rules of `gram-value` (its ADR on value kinds and equality), so `1.0` and `1.00` follow whatever that ADR decides. Properties are compared as maps, since `gram-value` maps have no order; labels are compared in source order.
 
 ### 2.3 Expected diagnostics
 

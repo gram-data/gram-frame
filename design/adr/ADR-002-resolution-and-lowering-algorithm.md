@@ -26,6 +26,8 @@ Walk the syntax tree in source order. For each element, decide whether it is a d
 - A node-form pattern with no labels and no properties inside a relationship, or as an annotation's inline target, is a **node reference**.
 - A bare identifier as a member of `[v | ...]` is a **member reference**, class-agnostic.
 - A multi-hop path expands to its relationship definitions plus a path definition whose members are those relationships in walk order.
+- Annotations written before one pattern, such as `@a(1) @b(2) (n)`, make one annotation row whose record merges all of them. A leading `@@id:Label` gives that row its identifier and labels. A repeated key across them is a `duplicate-key`.
+- A reference is resolved only while a definition that contains it survives, so a reference inside a dropped duplicate adds no diagnostic of its own. A reference shared by two hops of a chain survives while either hop does.
 
 When an identifier is defined a second time, report `duplicate-definition` at the second definition and discard it, including its members and any elements nested in it. A subject with a repeated property key reports `duplicate-key`, produces no row, and marks its identifier invalid.
 
@@ -34,7 +36,7 @@ When an identifier is defined a second time, report `duplicate-definition` at th
 For each reference, in source order:
 
 1. If the identifier is marked invalid, resolve it to nothing and report nothing.
-2. If a definition has the identifier, resolve to its pending row.
+2. If a definition has the identifier, resolve to its pending row. A bare-identifier member also resolves to an implicit node created by a node reference elsewhere in the document; node references are resolved first for this reason.
 3. Otherwise, a node reference creates an implicit unlabeled `node` row and reports `unresolved-reference` as a warning; a member reference reports `unresolved-member` as an error and creates no row.
 
 A row with an unresolved member, or with a member resolved to nothing, is dropped, and so is any row that contains a dropped row. Only the original error is reported for the cascade. Dropped rows follow the invalid-identifier rule: their identifiers are marked invalid for later references.

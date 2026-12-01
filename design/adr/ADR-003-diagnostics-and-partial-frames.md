@@ -43,6 +43,7 @@ Diagnostics are ordered by `span.start`, then by `code`. Each condition is repor
 | `class-conflict` | error | A node reference resolves to a definition whose class is not `node`. |
 | `unresolved-member` | error | A bare identifier member has no definition. |
 | `containment-cycle` | error | A row contains itself through its members. |
+| `invalid-value` | error | A property value that `gram-value` rejects, such as a map value with a repeated key. The subject produces no row, like `duplicate-key`. |
 | `unresolved-reference` | warning | A node reference has no definition and an implicit node was created. |
 
 New codes are added only by a new ADR or an amendment to this one; a code is never renamed or reused.

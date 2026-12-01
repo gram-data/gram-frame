@@ -32,7 +32,7 @@ The element table has these columns, in this order:
 | `id` | string or null | The identifier the author wrote, or null for an anonymous element. |
 | `class` | enum: `node`, `annotation`, `relationship`, `path`, `sub-graph` | Fixed when the row is created, immutable afterward. |
 | `labels` | list of string | Labels in source order. Whether `:` or `::` introduced a label is not recorded here. |
-| `props` | `gram-value` map, or empty | The subject's record, keys in source order. Keys are unique; a record with a repeated key produces no row. |
+| `props` | `gram-value` map, or empty | The subject's record. Keys are unique; a record with a repeated key produces no row. Entries iterate in key order, as for every `gram-value` map; the order the author wrote them in is recorded in the provenance table. |
 | `members` | list of `row` | Member rows in order. Empty for `node`. |
 
 `labels`, `props`, and `id` describe the subject; `members` and `class` describe structure. No other column belongs in the element table. Syntax-level facts go in the provenance table.
@@ -41,12 +41,12 @@ The element table has these columns, in this order:
 
 Handles are dense, start at 0, and are never reused or skipped. Rows are numbered in this order:
 
-1. Rows for elements defined in the text, in pre-order by the byte offset where the element's text starts. When a container and its first member start at the same offset (a relationship and its source node, a path and its first relationship), the container comes first.
+1. Rows for elements defined in the text, ordered by the byte offset where the element's text starts. When elements start at the same offset, a path comes first, then a relationship, then a node: a path precedes its first relationship, and a relationship precedes the source node written at its start.
 2. Then the implicit rows: the unlabeled `node` rows created for references that no definition resolves, in order of first reference.
 
 Ordering uses where each element's text starts, not its member order, so a reversed arrow `(c)<-[r2]-(d)` is numbered by its position in the text even though its `members` are `[d, c]`.
 
-A multi-hop path takes one row for the path and one per relationship, numbered in walk order: the path row, then the first relationship, then that relationship's own definitions, then the second relationship. An element that produces no row (an invalid definition, a dropped duplicate) does not consume a handle.
+A multi-hop path takes one row for the path and one per relationship, all numbered by the same rule. In `(a:A)-[r1:R]->(b:B)<-[r2:S]-(c:C)` the path is row 0, `r1` row 1, `a` row 2, `r2` row 3 (it starts where `b` starts, and a relationship precedes a node), `b` row 4, and `c` row 5. An element that produces no row (an invalid definition, a dropped duplicate) does not consume a handle.
 
 The order is normative. A Layer 3 parser that emits rows in a different order does not conform, even when the sets of rows are isomorphic. This costs a single-pass parser a buffer for implicit rows, and buys conformance cases that compare tables position by position.
 

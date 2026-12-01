@@ -15,7 +15,7 @@ It began with the kickoff note [design/notes/2026-11-16-layers-and-the-frame.md]
 - **Syntactic authority:** `tree-sitter-gram` (`grammar.js` and its corpus) is the practical authority for syntax; `gram-frame` does not fork or replace the grammar.
 - **Values:** delegated to `gram-value`.
 - **Profiles / strict subsets:** Layer 2 defines universal gram semantics; consumers like `relate-gram` define or select stricter subsets/profiles as policy on top of the frame.
-- **Status:** Design phase only — no implementation code or conformance corpus exists yet.
+- **Status:** Layer 2 core implemented in Rust (`src/`): the frame table, lowering, and diagnostics of ADR-001 to ADR-003. No conformance corpus yet (ADR-005); provenance (ADR-004) and the header record are not implemented.
 
 ## Reference repos (local, read-mostly)
 
@@ -38,4 +38,4 @@ Skills live in `.agents/skills/` and are symlinked from `.claude/skills/`.
 
 ## Build and test
 
-Nothing to build yet. Validate any `.gram` files with the `gram` CLI from `tree-sitter-gram` (`gram lint --strict <paths>`).
+`cargo test` builds the crate and runs the tests in `tests/`; `cargo clippy --all-targets` should stay clean. Validate any `.gram` files with the `gram` CLI from `tree-sitter-gram` (`gram lint --strict <paths>`).
