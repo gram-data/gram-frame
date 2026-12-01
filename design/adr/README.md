@@ -61,3 +61,4 @@ front-matter, no matching body section:
 | [ADR-003](ADR-003-diagnostics-and-partial-frames.md) | Diagnostic Shape, Codes, and Partial-Frame Conformance | accepted | RFC-001 |
 | [ADR-004](ADR-004-provenance-table.md) | Provenance Table for Syntax-Level Facts | accepted | RFC-001 |
 | [ADR-005](ADR-005-conformance-case-format.md) | Conformance Case Format for Frames | accepted | RFC-001 |
+| [ADR-006](ADR-006-command-line-tool.md) | A Command-Line Tool for Checking and Inspecting Frames | proposed | RFC-001 |
