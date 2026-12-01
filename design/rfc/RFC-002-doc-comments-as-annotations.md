@@ -74,20 +74,13 @@ An explicit `[:Doc {...} | Person]` written by hand and a comment that lowers to
 
 ### 5.2 One `Doc` per comment
 
-The annotation's record carries the comment's content in reserved fields whose names begin with `@`. Within a `Doc` record that prefix marks metadata, so the fields cannot collide with the names of the properties it documents; a documented property whose own name begins with `@` is an edge that child decisions have to settle:
-
-- the description, as Markdown text;
-- the language, from a `@language` tag, as a field of the same name;
-- aliases and references, from `@alias` and `@reference`;
-- documentation of labels, from `@label`;
-- documentation of properties, from `@property`: one entry per property, keyed by the property name and holding a map of the localized term, the description, and any attributes;
-- any other tag, kept under an `@`-prefixed field named for the tag.
+The annotation's record carries what the comment says: the description, the language, aliases, references, documentation of labels, documentation of properties, and any other tag. A candidate direction is to give each of these a reserved field whose name begins with `@`, with the language as a `@language` field, and to hold the documentation of each property as an entry keyed by the property name. Within a `Doc` record the `@` prefix marks metadata, so the fields cannot collide with the names of the properties it documents; a documented property whose own name begins with `@` is an edge that child decisions have to settle. Field names and the map layout are for those decisions.
 
 A gram record allows a map as a property value, and a map's own entries may be scalars or arrays of scalars. A map inside a map is a syntax error. The property entries fit that limit, and structured attribute values would not.
 
 ### 5.3 Attachment
 
-A comment documents the element that follows it, following the gramdoc proposal's adjacency rules, with the choices below fixed:
+A comment documents the element that follows it. The candidate rules follow the gramdoc proposal's adjacency rules:
 
 - The comment documents the next element in the same container: a top-level pattern, a member of a bracket pattern's list, or the pattern after the annotations of an annotated pattern.
 - A comment before `@key(v) (x)` documents the annotation as a whole. A comment between the annotations and `(x)` documents `x`.
@@ -118,7 +111,7 @@ Accepted and proposed decisions in this repository assume that comments carry no
 - Row numbering has to say where `Doc` rows fall. An annotation starts at its comment, before the element it documents.
 - The diagnostic catalog gains the two conditions in 5.6, and the conformance vocabulary gains the `doc-comment` feature.
 
-The amendments follow once the direction is accepted.
+A further effect is on existing documents. Any document with doc comments now yields additional rows, and the rows after each comment shift handle numbers, so frames produced before and after the change differ for the same text (7.9). The amendments follow once the direction is accepted.
 
 ## 6. Alternatives Considered
 
@@ -126,6 +119,7 @@ The amendments follow once the direction is accepted.
 - **Keep comments in provenance only.** Rejected: provenance records how text was written, not what it means, so every consumer would parse the comment again.
 - **Leave the lowering to profiles.** Rejected: each profile and tool would repeat it and could attach differently, which is the situation today.
 - **One annotation per tag.** Rejected: one comment would become many rows with no row for the comment itself, and a description, a language, and the properties it describes would be split apart.
+- **One property annotation, such as `@doc({...}) (target)`, instead of a labelled `Doc` pattern.** Rejected: the annotation's value is a map, and a map cannot hold another map, so the per-property entries (each a map of term, description, and attributes) could not sit in it. It has no label to collide with, which is the point of the label question in 7.1, but that question has to be settled for the record form.
 - **Nest documentation in the element's own record.** Rejected: gram qualifies elements from outside, a second language would edit the definition, and one element could not carry several descriptions.
 - **Language carried by the annotation wrapper around the element.** Rejected: the comment's own `@language` tag and the profile's `Doc` records both carry it as a field, and a reader would have to inspect something the comment is not part of.
 
@@ -144,6 +138,10 @@ The amendments follow once the direction is accepted.
 7.6. **Ownership of the `Doc` shape.** The ontology profile currently specifies the reading of a comment into a `Doc`. If the shape becomes universal, that profile text should point to it and keep only profile rules. The timing and editing of that profile text is open.
 
 7.7. **A comment before an explicit `Doc`.** The ontology profile writes a language variant as a comment followed by `[:Doc | Person]`, and says the comment fills that `Doc`. Under the attachment rules the comment documents the annotation `[:Doc | Person]` instead, producing a `Doc` of a `Doc` that carries the language while the `Doc` of `Person` stays empty. Whether a comment before an annotation with the `Doc` label fills it, and whether that is a universal rule or the profile's, is open.
+
+7.8. **Parsers that skip comments.** A direct-to-frame parser that ignores comments will accept a document containing doc comments and emit a frame without their `Doc` rows. The frame rules require such a parser to match the full semantic parser on the subset it accepts. Whether a parser that does not lower doc comments must diagnose or reject documents that contain them, so the difference is not silent, is open.
+
+7.9. **Compatibility of existing frames.** Documents with doc comments produce different frames after this change, and consumers that keep row handles across versions would see them shift. Whether the change needs a version boundary, a notice, or neither is open.
 
 ## 8. ADRs
 
