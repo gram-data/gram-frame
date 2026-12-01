@@ -1,7 +1,7 @@
 ---
 id: ADR-005
 title: Conformance Case Format for Frames
-status: proposed
+status: accepted
 rfcs: [RFC-001]
 created: 2026-12-01
 ---

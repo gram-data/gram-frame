@@ -1,7 +1,7 @@
 ---
 id: ADR-001
 title: Frame Table Columns and Row Handles
-status: proposed
+status: accepted
 rfcs: [RFC-001]
 created: 2026-12-01
 ---

@@ -1,7 +1,7 @@
 ---
 id: ADR-003
 title: Diagnostic Shape, Codes, and Partial-Frame Conformance
-status: proposed
+status: accepted
 rfcs: [RFC-001]
 created: 2026-12-01
 ---

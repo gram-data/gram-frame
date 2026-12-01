@@ -1,7 +1,7 @@
 ---
 id: ADR-002
 title: Two-Pass Resolution and Lowering Algorithm
-status: proposed
+status: accepted
 rfcs: [RFC-001]
 created: 2026-12-01
 ---
