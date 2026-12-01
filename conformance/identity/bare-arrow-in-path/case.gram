@@ -1,0 +1,1 @@
+(case:Case {name: "A restating hop inside a path is the relationship it restates", features: [path]})

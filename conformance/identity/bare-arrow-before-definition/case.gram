@@ -1,0 +1,1 @@
+(case:Case {name: "A bare arrow before the definition restates it", features: []})

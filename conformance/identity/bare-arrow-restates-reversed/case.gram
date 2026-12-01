@@ -1,0 +1,1 @@
+(case:Case {name: "Endpoints are compared in member order, so a reversed arrow restates it", features: [left-arrow]})

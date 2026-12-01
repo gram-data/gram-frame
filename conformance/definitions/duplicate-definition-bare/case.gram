@@ -1,1 +1,0 @@
-(case:Case {name: "A standalone bare node is a definition, so repeating it is a duplicate", features: []})

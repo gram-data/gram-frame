@@ -1,0 +1,1 @@
+(case:Case {name: "A bare arrow cannot restate an identifier that is a node", features: []})

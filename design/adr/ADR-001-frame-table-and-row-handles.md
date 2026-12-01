@@ -46,7 +46,7 @@ Handles are dense, start at 0, and are never reused or skipped. Rows are numbere
 
 Ordering uses where each element's text starts, not its member order, so a reversed arrow `(c)<-[r2]-(d)` is numbered by its position in the text even though its `members` are `[d, c]`.
 
-A multi-hop path takes one row for the path and one per relationship, all numbered by the same rule. In `(a:A)-[r1:R]->(b:B)<-[r2:S]-(c:C)` the path is row 0, `r1` row 1, `a` row 2, `r2` row 3 (it starts where `b` starts, and a relationship precedes a node), `b` row 4, and `c` row 5. An element that produces no row (an invalid definition, a dropped duplicate) does not consume a handle.
+A multi-hop path takes one row for the path and one per relationship, all numbered by the same rule. In `(a:A)-[r1:R]->(b:B)<-[r2:S]-(c:C)` the path is row 0, `r1` row 1, `a` row 2, `r2` row 3 (it starts where `b` starts, and a relationship precedes a node), `b` row 4, and `c` row 5. An element that produces no row (an invalid definition, a dropped duplicate, an identifier-only restatement of an element defined elsewhere) does not consume a handle. An identifier-only appearance that declares an element because nothing else defines it takes its row at that appearance.
 
 The order is normative. A Layer 3 parser that emits rows in a different order does not conform, even when the sets of rows are isomorphic. This costs a single-pass parser a buffer for implicit rows, and buys conformance cases that compare tables position by position.
 

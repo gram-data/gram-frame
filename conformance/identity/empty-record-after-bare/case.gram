@@ -1,0 +1,1 @@
+(case:Case {name: "A bare node and an empty-record definition are one element", features: []})

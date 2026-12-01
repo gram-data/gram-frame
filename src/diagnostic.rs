@@ -23,12 +23,14 @@ pub enum Code {
     DuplicateDefinition,
     /// A record repeats a property key.
     DuplicateKey,
-    /// A node reference resolves to a definition whose class is not `node`.
+    /// A bare node appearance resolves to a definition whose class is not `node`.
     ClassConflict,
     /// A bare-identifier member has no definition.
     UnresolvedMember,
     /// A row contains itself through its members.
     ContainmentCycle,
+    /// A bare arrow restates a relationship but names different endpoints.
+    EndpointConflict,
     /// A node reference has no definition; an implicit node was created.
     UnresolvedReference,
     /// A property value that `gram-value` rejects (an invalid tag, a malformed range, ...).
@@ -46,6 +48,7 @@ impl Code {
             Code::ClassConflict => "class-conflict",
             Code::UnresolvedMember => "unresolved-member",
             Code::ContainmentCycle => "containment-cycle",
+            Code::EndpointConflict => "endpoint-conflict",
             Code::UnresolvedReference => "unresolved-reference",
             Code::InvalidValue => "invalid-value",
         }

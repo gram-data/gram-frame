@@ -126,9 +126,100 @@ fn node_with_labels_or_properties_is_a_definition() {
 }
 
 #[test]
-fn standalone_bare_node_is_a_definition() {
-    assert_eq!(codes("(a)\n(a)"), ["duplicate-definition"]);
+fn standalone_bare_node_restates_or_declares() {
+    // With no definition elsewhere, a bare node declares the element, silently, and repeating it changes nothing.
     assert_eq!(table("(a)"), ["0 node a []"]);
+    assert_eq!(table("(a)\n(a)"), ["0 node a []"]);
+    assert!(diags("(a)\n(a)").is_empty());
+    // With a definition elsewhere, before or after, it restates that element.
+    assert_eq!(table("(a:X)\n(a)"), ["0 node a []"]);
+    assert_eq!(lower("(a)\n(a:X)").frame.rows()[0].labels, ["X"]);
+    assert_eq!(table("(a)\n(a:X)").len(), 1);
+    assert!(diags("(a:X)\n(a)\n(a)").is_empty());
+}
+
+#[test]
+fn an_empty_record_is_a_definition() {
+    assert_eq!(codes("(a {})\n(a {})"), ["duplicate-definition"]);
+    assert_eq!(codes("(a)\n(a {})"), Vec::<&str>::new());
+    // Inside a relationship an empty record defines, so a later definition is a duplicate.
+    assert_eq!(codes("(x:N)-[:R]->(b {})\n(b {})"), ["duplicate-definition"]);
+    assert_eq!(codes("(x:N)-[:R]->(b)\n(b {})"), Vec::<&str>::new());
+}
+
+#[test]
+fn bare_bracket_is_the_same_reference_as_a_bare_node() {
+    assert_eq!(table("[a]\n[a]\n(a)"), ["0 node a []"]);
+    assert_eq!(table("[a:A]\n[a]"), ["0 node a []"]);
+    // Nested, it is a reference and warns when unresolved.
+    assert_eq!(codes("[g | [a]]"), ["unresolved-reference"]);
+    assert!(diags("[a:A]\n[g | [a]]").is_empty());
+    assert_eq!(table("[a:A]\n[g | [a]]"), ["0 node a []", "1 annotation g [0]"]);
+}
+
+#[test]
+fn bare_arrow_restates_a_relationship_with_the_same_endpoints() {
+    let src = "(x:X)-[r:REL {w: 1}]->(y:Y)\n(x)-[r]->(y)";
+    assert!(diags(src).is_empty());
+    assert_eq!(table(src), ["0 relationship r [1,2]", "1 node x []", "2 node y []"]);
+    // The endpoints are compared in member order, so a reversed arrow restates it too.
+    assert!(diags("(x:X)-[r:REL]->(y:Y)\n(y)<-[r]-(x)").is_empty());
+    assert_eq!(table("(x:X)-[r:REL]->(y:Y)\n(y)<-[r]-(x)").len(), 3);
+}
+
+#[test]
+fn bare_arrow_before_its_definition_restates_it() {
+    let src = "(x)-[r]->(y)\n(x:X)-[r:REL]->(y:Y)";
+    assert!(diags(src).is_empty());
+    let out = lower(src);
+    assert_eq!(out.frame.rows().len(), 3);
+    assert_eq!(out.frame.rows()[0].labels, ["REL"]);
+}
+
+#[test]
+fn bare_arrows_alone_define_one_relationship() {
+    let src = "(x:X)-[r]->(y:Y)\n(x)-[r]->(y)";
+    assert!(diags(src).is_empty());
+    assert_eq!(table(src), ["0 relationship r [1,2]", "1 node x []", "2 node y []"]);
+}
+
+#[test]
+fn bare_arrow_with_other_endpoints_is_a_conflict() {
+    let src = "(x:X)-[r:REL]->(y:Y)\n(x)-[r]->(z:Z)";
+    let out = lower(src);
+    let d: Vec<_> = out.diagnostics.iter().map(|d| (d.code.as_str(), &src[d.span.clone()])).collect();
+    assert_eq!(d, [("endpoint-conflict", "(x)-[r]->(z:Z)")]);
+    // The first appearance stays, and the new endpoint `z` is still a node.
+    assert_eq!(
+        table(src),
+        ["0 relationship r [1,2]", "1 node x []", "2 node y []", "3 node z []"]
+    );
+    // A restatement that reverses the endpoints is a different relationship.
+    assert_eq!(codes("(x:X)-[r:REL]->(y:Y)\n(x)<-[r]-(y)"), ["endpoint-conflict"]);
+}
+
+#[test]
+fn a_restating_hop_in_a_path_is_the_relationship_it_restates() {
+    let src = "(a:A)-[r1:R]->(b:B)\n(a)-[r1]->(b)-[r2:S]->(c:C)";
+    assert!(diags(src).is_empty(), "{:?}", diags(src));
+    let out = lower(src);
+    let path = out.frame.rows().iter().position(|r| r.class == Class::Path).unwrap();
+    let r1 = out.frame.handle_of("r1").unwrap();
+    let r2 = out.frame.handle_of("r2").unwrap();
+    assert_eq!(out.frame.rows()[path].members, [r1, r2]);
+}
+
+#[test]
+fn bare_arrow_restating_a_node_is_a_conflict() {
+    assert_eq!(codes("(r:N)\n(x:X)-[r]->(y:Y)"), ["endpoint-conflict"]);
+}
+
+#[test]
+fn unresolved_warnings_come_only_from_nested_references() {
+    assert!(diags("(a)\n(b)").is_empty());
+    assert_eq!(codes("(a)-[:R]->(b)"), ["unresolved-reference", "unresolved-reference"]);
+    // A standalone bare node that declares an element also resolves nested references to it.
+    assert!(diags("(a)\n(b)\n(a)-[:R]->(b)").is_empty());
 }
 
 #[test]
@@ -158,7 +249,9 @@ fn first_definition_wins_whether_or_not_it_repeats_exactly() {
 
 #[test]
 fn definition_after_relationship_with_same_identifier_is_a_duplicate() {
-    assert_eq!(codes("()-[r:R]->()\n(r)"), ["duplicate-definition"]);
+    // A bare node restating a relationship is a class conflict; a definition of it is a duplicate.
+    assert_eq!(codes("()-[r:R]->()\n(r)"), ["class-conflict"]);
+    assert_eq!(codes("()-[r:R]->()\n(r:N)"), ["duplicate-definition"]);
     assert_eq!(codes("(a:N)\n[a | x, y]"), ["duplicate-definition"]);
 }
 

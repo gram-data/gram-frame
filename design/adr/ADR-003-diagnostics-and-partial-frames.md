@@ -40,7 +40,8 @@ Diagnostics are ordered by `span.start`, then by `code`. Each condition is repor
 | `missing-token` | error | The syntax tree has a `MISSING` node. |
 | `duplicate-definition` | error | An identifier is defined a second time (the later one is dropped). |
 | `duplicate-key` | error | A record has a repeated property key. |
-| `class-conflict` | error | A node reference resolves to a definition whose class is not `node`. |
+| `class-conflict` | error | A bare node appearance resolves to a definition whose class is not `node`. |
+| `endpoint-conflict` | error | A bare arrow restates a relationship but names different endpoints, or restates an identifier that is not a relationship. The restating arrow is dropped. |
 | `unresolved-member` | error | A bare identifier member has no definition. |
 | `containment-cycle` | error | A row contains itself through its members. |
 | `invalid-value` | error | A property value that `gram-value` rejects, such as a map value with a repeated key. The subject produces no row, like `duplicate-key`. |

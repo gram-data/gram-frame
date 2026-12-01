@@ -1,0 +1,1 @@
+(case:Case {name: "A bare bracket is the same reference as a bare node", features: [subject-pattern]})

@@ -1,0 +1,1 @@
+(case:Case {name: "A bare node restating a relationship is a class conflict", features: []})

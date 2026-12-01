@@ -1,0 +1,1 @@
+(case:Case {name: "A nested bare bracket with no definition warns like a bare node", features: [subject-pattern]})

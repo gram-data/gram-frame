@@ -94,6 +94,9 @@ struct Def {
     parent: Option<usize>,
     members: Vec<Member>,
     prov: DefProv,
+    /// An identifier-only appearance: it restates an element that carries content elsewhere, and defines
+    /// the element only when nothing else does.
+    weak: bool,
 }
 
 /// The syntax facts of a definition, carried through to the provenance table.
@@ -123,12 +126,19 @@ struct Subject {
     label_seps: Vec<LabelSep>,
     label_spans: Vec<Range<usize>>,
     raw_props: Vec<RawProp>,
+    /// A record was written, even an empty one.
+    has_record: bool,
 }
 
 impl Subject {
+    /// An identifier is the whole subject: no labels and no record. Such an appearance carries no content.
+    fn is_bare_id(&self) -> bool {
+        self.id.is_some() && self.labels.is_empty() && !self.has_record
+    }
+
     /// A subject with no identifier, labels or properties.
     fn anonymous(props: Option<Map>) -> Self {
-        Subject { id: None, labels: Vec::new(), props, id_span: None, label_seps: Vec::new(), label_spans: Vec::new(), raw_props: Vec::new() }
+        Subject { id: None, labels: Vec::new(), props, id_span: None, label_seps: Vec::new(), label_spans: Vec::new(), raw_props: Vec::new(), has_record: false }
     }
 }
 
@@ -237,7 +247,7 @@ impl<'s> Doc<'s> {
             doc_comment: None,
             props: s.raw_props,
         };
-        self.defs.push(Def { id: s.id, labels: s.labels, props: s.props, span, rank, parent, members: Vec::new(), prov });
+        self.defs.push(Def { id: s.id, labels: s.labels, props: s.props, span, rank, parent, members: Vec::new(), prov, weak: false });
         self.defs.len() - 1
     }
 
@@ -264,7 +274,8 @@ impl<'s> Doc<'s> {
             }
         }
         let mut items = Vec::new();
-        if let Some(r) = n.child_by_field_name("record") {
+        let record = n.child_by_field_name("record");
+        if let Some(r) = record {
             let mut c = r.walk();
             for p in r.named_children(&mut c) {
                 if p.kind() != "record_property" {
@@ -277,7 +288,7 @@ impl<'s> Doc<'s> {
         }
         items.extend(extra);
         let (props, raw_props) = self.props(items);
-        Subject { id, labels, props, id_span: id_node.map(|i| i.byte_range()), label_seps, label_spans, raw_props }
+        Subject { id, labels, props, id_span: id_node.map(|i| i.byte_range()), label_seps, label_spans, raw_props, has_record: record.is_some() }
     }
 
     /// Build a record, reporting repeated keys and rejected values. The record is `None` when the subject is
@@ -318,30 +329,41 @@ impl<'s> Doc<'s> {
         }
     }
 
-    /// A node-form pattern: a reference when it has only an identifier and is not standalone, else a definition.
+    /// A node-form pattern. With only an identifier it carries no content: nested, it is a reference; standalone, it
+    /// is a weak definition that restates the element, or declares it when nothing else does. Anything else is a
+    /// definition.
     fn node(&mut self, n: Node<'_>, parent: Option<usize>, standalone: bool) -> Member {
         let s = self.subject(n, Vec::new());
-        let only_id = s.id.is_some() && s.labels.is_empty() && s.props.as_ref().is_some_and(|p| p.is_empty());
-        if !standalone && only_id {
+        let bare = s.is_bare_id();
+        if !standalone && bare {
             let id_span = s.id_span.clone().unwrap_or_else(|| n.byte_range());
             self.node_refs.push(Ref { id: s.id.unwrap(), span: n.byte_range(), id_span, owners: parent.into_iter().collect() });
             return Member::NodeRef(self.node_refs.len() - 1);
         }
         let d = self.new_def(s, n.byte_range(), RANK_NODE, parent, Spelling::Node);
+        self.defs[d].weak = bare;
         self.defs[d].prov.doc_comment = doc_before(n);
         Member::Def(d)
     }
 
-    /// `[subject | members]`.
-    fn bracket(&mut self, n: Node<'_>, parent: Option<usize>) -> usize {
+    /// `[subject | members]`. A bracket with only an identifier and no members is the same bare appearance as a
+    /// node-form `(id)`.
+    fn bracket(&mut self, n: Node<'_>, parent: Option<usize>) -> Member {
         let s = self.subject(n, Vec::new());
-        let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, parent, Spelling::Bracket);
-        self.defs[d].prov.doc_comment = doc_before(n);
         // The `elements` field is on both the `|` token and the list; take the list.
         let mut cursor = n.walk();
         let elements = n.named_children(&mut cursor).find(|e| e.kind() == "subject_pattern_elements");
+        let bare = s.is_bare_id() && elements.is_none();
+        if parent.is_some() && bare {
+            let id_span = s.id_span.clone().unwrap_or_else(|| n.byte_range());
+            self.node_refs.push(Ref { id: s.id.unwrap(), span: n.byte_range(), id_span, owners: parent.into_iter().collect() });
+            return Member::NodeRef(self.node_refs.len() - 1);
+        }
+        let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, parent, Spelling::Bracket);
+        self.defs[d].weak = bare;
+        self.defs[d].prov.doc_comment = doc_before(n);
         let Some(elements) = elements else {
-            return d;
+            return Member::Def(d);
         };
         let mut c = elements.walk();
         for e in elements.named_children(&mut c) {
@@ -350,7 +372,7 @@ impl<'s> Doc<'s> {
             }
             let m = match e.kind() {
                 "node_pattern" => self.node(e, Some(d), false),
-                "subject_pattern" => Member::Def(self.bracket(e, Some(d))),
+                "subject_pattern" => self.bracket(e, Some(d)),
                 "relationship_pattern" => self.chain(e, Some(d)),
                 "pattern_reference" => {
                     let Some(id) = e.child_by_field_name("identifier") else { continue };
@@ -361,7 +383,7 @@ impl<'s> Doc<'s> {
             };
             self.defs[d].members.push(m);
         }
-        d
+        Member::Def(d)
     }
 
     /// `@k(v) @@id:Label pattern`: one anonymous or identified annotation of the pattern that follows.
@@ -398,7 +420,7 @@ impl<'s> Doc<'s> {
         self.defs[d].prov.doc_comment = doc_before(n);
         let m = match target.kind() {
             "node_pattern" => self.node(target, Some(d), false),
-            "subject_pattern" => Member::Def(self.bracket(target, Some(d))),
+            "subject_pattern" => self.bracket(target, Some(d)),
             "relationship_pattern" => self.chain(target, Some(d)),
             _ => return Some(d),
         };
@@ -444,8 +466,10 @@ impl<'s> Doc<'s> {
         let mut hop_defs = Vec::new();
         for (i, &(left, kind, _)) in hops.iter().enumerate() {
             let s = self.subject(kind, Vec::new());
+            let weak = s.is_bare_id();
             let span = left.start_byte()..node_elems[i + 1].end_byte();
             let d = self.new_def(s, span, RANK_CONTAINER, hop_parent, Spelling::Arrow);
+            self.defs[d].weak = weak;
             self.defs[d].prov.arrow = Some(arrow_of(self.src, kind));
             hop_defs.push(d);
         }
@@ -496,6 +520,7 @@ impl<'s> Doc<'s> {
         let mut alive = vec![true; n];
         let mut table: HashMap<String, usize> = HashMap::new();
         let mut invalid: HashSet<String> = HashSet::new();
+        let mut weak_defs: Vec<usize> = Vec::new();
         for &d in &order {
             let id = self.defs[d].id.clone();
             if self.defs[d].parent.is_some_and(|p| !alive[p]) {
@@ -504,6 +529,16 @@ impl<'s> Doc<'s> {
                 continue;
             }
             if let Some(id) = &id {
+                // An identifier-only appearance carries no content. It is settled after every definition that
+                // does, since it restates one of those or, failing that, declares the element itself.
+                if self.defs[d].weak {
+                    if invalid.contains(id) {
+                        alive[d] = false;
+                    } else {
+                        weak_defs.push(d);
+                    }
+                    continue;
+                }
                 if table.contains_key(id) {
                     alive[d] = false;
                     let span = self.defs[d].span.clone();
@@ -522,6 +557,27 @@ impl<'s> Doc<'s> {
             }
             if let Some(id) = id {
                 table.insert(id, d);
+            }
+        }
+
+        // Settle identifier-only appearances. One that finds a definition restates it; with none, the first
+        // becomes the definition and the rest restate it.
+        let mut alias: Vec<Option<usize>> = vec![None; n];
+        let mut node_restate: Vec<(usize, usize)> = Vec::new();
+        let mut arrow_restate: Vec<(usize, usize)> = Vec::new();
+        for &d in &weak_defs {
+            let id = self.defs[d].id.clone().expect("a weak appearance has an identifier");
+            match table.get(&id) {
+                None => {
+                    table.insert(id, d);
+                }
+                Some(&orig) if self.defs[d].members.is_empty() => {
+                    alive[d] = false;
+                    alias[d] = Some(orig);
+                    node_restate.push((d, orig));
+                }
+                // An arrow restates a relationship, so its endpoints are compared once they are resolved.
+                Some(&orig) => arrow_restate.push((d, orig)),
             }
         }
 
@@ -578,7 +634,7 @@ impl<'s> Doc<'s> {
         }
 
         // Member targets per definition.
-        let mt: Vec<Vec<Target>> = self
+        let mut mt: Vec<Vec<Target>> = self
             .defs
             .iter()
             .map(|d| {
@@ -592,6 +648,37 @@ impl<'s> Doc<'s> {
                     .collect()
             })
             .collect();
+
+        // A restating arrow must name the same endpoints as the relationship it restates. When it does, it is
+        // that relationship; when it does not, it is dropped with `endpoint-conflict`.
+        for &(d, orig) in &arrow_restate {
+            alive[d] = false;
+            let unresolved = |t: &Target| match *t {
+                Target::None => true,
+                Target::Def(i) => !alive[i] && alias[i].is_none() && i != d,
+                Target::Implicit(_) => false,
+            };
+            if !alive[orig] || mt[d].iter().chain(&mt[orig]).any(unresolved) {
+                alias[d] = Some(orig);
+                continue;
+            }
+            if mt[d] == mt[orig] {
+                alias[d] = Some(orig);
+            } else {
+                let span = self.defs[d].span.clone();
+                let id = self.defs[d].id.clone().unwrap_or_default();
+                self.report(Code::EndpointConflict, span, format!("{id:?} is already a relationship between other endpoints"));
+            }
+        }
+        for row in mt.iter_mut() {
+            for t in row.iter_mut() {
+                if let Target::Def(i) = *t {
+                    if let Some(orig) = alias[i] {
+                        *t = Target::Def(orig);
+                    }
+                }
+            }
+        }
 
         // Step 4a/4b: cascade drops, then break containment cycles, until stable.
         let post = loop {
@@ -659,6 +746,16 @@ impl<'s> Doc<'s> {
                 ends[d] = [shapes[0].key, shapes[1].key];
             }
             class[d] = Some(c);
+        }
+
+        // A bare node that restates a row which is not a node.
+        for &(d, orig) in &node_restate {
+            if alive[orig] && class[orig].is_some_and(|c| c != Class::Node) {
+                let span = self.defs[d].span.clone();
+                let id = self.defs[d].id.clone().unwrap_or_default();
+                let cls = class[orig].expect("checked above");
+                self.report(Code::ClassConflict, span, format!("{id:?} is a {cls}, not a node"));
+            }
         }
 
         // Step 5: handles. Defined rows in definition order, then implicit rows in order of first reference.

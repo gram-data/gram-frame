@@ -1,0 +1,1 @@
+(case:Case {name: "A bare node with no definition elsewhere declares the element without a warning", features: []})

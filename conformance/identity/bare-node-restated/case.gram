@@ -1,0 +1,1 @@
+(case:Case {name: "Repeating a bare node restates the element and changes nothing", features: []})

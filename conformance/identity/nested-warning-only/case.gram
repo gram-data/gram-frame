@@ -1,0 +1,1 @@
+(case:Case {name: "Declared bare nodes resolve nested references, so nothing warns", features: []})

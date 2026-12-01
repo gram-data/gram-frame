@@ -69,13 +69,16 @@ Two spellings follow from this:
 
 ### 5.3 Definitions, references, and errors
 
-Every row has a stable handle that members use to refer to it, including rows for anonymous elements, and a nullable identifier, the one the author wrote. Layer 2 resolves them in two passes over the whole document:
+Every row has a stable handle that members use to refer to it, including rows for anonymous elements, and a nullable identifier, the one the author wrote. An identifier names one element across the whole document, not within a top-level pattern. Layer 2 resolves identifiers in two passes over the whole document:
 
-- **Definitions.** An identifier may be defined once. Any second definition is an error, whether it repeats the first exactly or differs, and including a standalone bare `(a)`. The first definition is kept and the later one is dropped.
-- **References.** A node-form pattern with no labels and no properties, inside a relationship, refers to the row with identifier `a`, wherever it is defined. If nothing defines `a`, a warning is reported and an unlabeled `node` is created. With labels or properties, a node-form pattern is a definition. An annotation's inline target follows the same rule, and a top-level standalone `(a)` is a definition.
+- **Content and restatement.** Several appearances of one identifier restate one element. An appearance *carries content* when it has labels, a record (an empty `{}` counts), or, for a bracket pattern, members. At most one appearance of an identifier may carry content. A second is an error, whether it repeats the first exactly or differs; the first is kept and the later one is dropped. An appearance with only an identifier, such as `(a)`, `[a]`, or the `[r]` of `-[r]->`, carries no content and restates the element, wherever it sits and whether it comes before or after the one that carries content.
+- **References and declarations.** A bare node or bracket appearance nested inside another pattern, including an annotation's inline target, refers to the row with that identifier. If nothing defines it, a warning is reported and an unlabeled `node` is created. A bare node written as a top-level statement restates an element defined elsewhere, and when nothing else defines the identifier it declares an unlabeled `node`, without a warning, because a top-level statement is a declaration and not a typing risk.
+- **Arrow restatements.** An arrow with only an identifier restates the relationship with that identifier. Its endpoints must be the same as the relationship's, compared in member order, so a reversed arrow that names the same endpoints in arrow order matches. When no appearance carries content, the first arrow defines the relationship. Different endpoints are an error, and the later appearance is dropped.
 - **Unresolved bare-identifier members.** A bare identifier as a member inside `[v | ...]` that no definition resolves is an error, and no row is created for it, because its class cannot be known.
-- **Class conflicts.** Node-form `(a)` asserts `node`, so it conflicts with any other class for the same identifier, in either order: `()-[r]->()` followed by `(r)`, or `(a)` followed by `[a | x, y]`. A conflict is an error.
+- **Class conflicts.** A bare node appearance asserts `node`, so it conflicts with any other class for the same identifier, in either order: `()-[r]->()` followed by `(r)`, or `(a)` followed by `[a | x, y]`. A conflict is an error.
 - **Invalid definitions.** A subject with a repeated property key is an error and produces no row. Its identifier is marked invalid: references to it resolve silently to nothing, rows that depend on them are dropped, and only the original error is reported.
+
+*Revision, 2026-12-01.* The definition rule was first written as "a node with labels or properties, any bracket, any arrow, or any standalone node". Comparing it with real documents showed that identifier-only restatements are common and accepted elsewhere, so a definition is now an appearance that carries content. The motivating cases are an identity fixture in `relate-gram` that restates a node and a relationship by bare identifier, and `pattern-rs` schemas that refer to a bracket pattern as `[a]`.
 
 ### 5.4 Paths
 
@@ -110,6 +113,8 @@ Each conformance case is a gram input, an expected frame, and expected diagnosti
 7.3. **Partial frames after errors.** An invalid definition produces no row while the rest of the document still yields rows. Whether conformance requires Layer 3 parsers to reproduce that partial frame or allows them to stop at the first error is unsettled.
 
 7.4. **Row handle and provenance layout.** Handle naming and assignment, and the provenance table's columns, are left to child ADRs. The `SPIKE-007` findings (spans on tokens and identifiers, the originating grammar node kind) are the starting inventory.
+
+7.5. **Profile-supplied identity.** The ontology profile derives an element's identity from its type, so `[:PLAYS | ...]` is referred to as `PLAYS`. Resolving that reference needs the profile's identity before the universal rules look for a definition, so a profile cannot only check the finished table. Whether a profile may supply identities to resolution, and through what mechanism, is left to the profile-declaration decision in 7.2.
 
 ## 8. ADRs
 

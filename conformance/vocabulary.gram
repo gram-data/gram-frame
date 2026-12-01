@@ -2,7 +2,7 @@
 // every listed code and feature to appear in at least one case.
 
 // Diagnostic codes (ADR-003 2.2).
-(codes:Vocabulary {names: [syntax-error, missing-token, duplicate-definition, duplicate-key, class-conflict, unresolved-member, containment-cycle, unresolved-reference, invalid-value]})
+(codes:Vocabulary {names: [syntax-error, missing-token, duplicate-definition, duplicate-key, class-conflict, unresolved-member, containment-cycle, endpoint-conflict, unresolved-reference, invalid-value]})
 
 (severities:Vocabulary {names: [error, warning]})
 

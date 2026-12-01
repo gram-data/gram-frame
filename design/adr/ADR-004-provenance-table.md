@@ -47,7 +47,7 @@ Only top-level property values are recorded. Values nested inside arrays or maps
 
 ### 2.3 Dropped elements have no provenance
 
-Elements that produce no row (invalid definitions, dropped duplicates) have no provenance record. Their location is carried by the diagnostic that reports them.
+Elements that produce no row (invalid definitions, dropped duplicates, identifier-only restatements) have no provenance record. Their location is carried by the diagnostic that reports them.
 
 ### 2.4 Profiles that need provenance
 

@@ -1,0 +1,1 @@
+(d1:Diagnostic {code: class-conflict, severity: error, span: 13..16})

@@ -1,0 +1,1 @@
+(case:Case {name: "A bare arrow with other endpoints is a conflict and is dropped", features: []})

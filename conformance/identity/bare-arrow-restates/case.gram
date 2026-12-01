@@ -1,0 +1,1 @@
+(case:Case {name: "A bare arrow with the same endpoints restates the relationship", features: []})

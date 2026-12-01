@@ -22,22 +22,28 @@ Lowering runs in four steps over the whole document. Steps are logical; an imple
 
 Walk the syntax tree in source order. For each element, decide whether it is a definition or a reference and record it:
 
-- A node-form pattern with labels or properties, a top-level standalone `(a)`, and any relationship, annotation, path, or `[v | ...]` pattern are **definitions**. They get a pending row and, when they have an identifier, an entry in the identifier table.
-- A node-form pattern with no labels and no properties inside a relationship, or as an annotation's inline target, is a **node reference**.
+- An appearance **carries content** when it has labels, a record (`{}` counts), or members. Anonymous elements, annotations, paths, and `[v | ...]` patterns with members always do. Such an appearance is a **definition**: it gets a pending row and, when it has an identifier, an entry in the identifier table.
+- An appearance with only an identifier carries no content and is **weak**. Nested inside another pattern (a relationship, a bracket list, or an annotation's inline target), a bare node `(a)` or bracket `[a]` is a **node reference**. As a top-level statement it is a weak definition, and an arrow subject `[r]` with only an identifier is a weak definition at any position. Weak definitions are settled after the definitions that carry content (2.2).
 - A bare identifier as a member of `[v | ...]` is a **member reference**, class-agnostic.
 - A multi-hop path expands to its relationship definitions plus a path definition whose members are those relationships in walk order.
 - Annotations written before one pattern, such as `@a(1) @b(2) (n)`, make one annotation row whose record merges all of them. A leading `@@id:Label` gives that row its identifier and labels. A repeated key across them is a `duplicate-key`.
 - A reference is resolved only while a definition that contains it survives, so a reference inside a dropped duplicate adds no diagnostic of its own. A reference shared by two hops of a chain survives while either hop does.
 
-When an identifier is defined a second time, report `duplicate-definition` at the second definition and discard it, including its members and any elements nested in it. A subject with a repeated property key reports `duplicate-key`, produces no row, and marks its identifier invalid. Like a dropped duplicate, it takes everything written inside it.
+When an identifier is defined a second time by an appearance that carries content, report `duplicate-definition` at the second one and discard it, including its members and any elements nested in it. A subject with a repeated property key reports `duplicate-key`, produces no row, and marks its identifier invalid. Like a dropped duplicate, it takes everything written inside it.
 
-### 2.2 Step 2: resolve
+### 2.2 Step 2: settle weak definitions, then resolve
 
-For each reference, in source order:
+Weak definitions are settled once every definition that carries content has been entered:
+
+- When an identifier already has a definition, a weak definition restates it. A bare node or bracket restatement adds nothing and takes no row. A bare arrow restatement is compared once its endpoints are resolved: if its member targets equal those of the relationship it restates, in member order, it stands for that relationship (a path that contains it takes the original as its member). Otherwise it reports `endpoint-conflict` and is dropped. An arrow that restates an identifier defined as a node also reports `endpoint-conflict`.
+- When an identifier has no definition, the first weak definition becomes the definition, at its own position and with no warning, and later ones restate it.
+- A bare top-level node that restates a row whose class is not `node` reports `class-conflict` after classes are derived.
+
+Then, for each reference, in source order:
 
 1. If the identifier is marked invalid, resolve it to nothing and report nothing.
 2. If a definition has the identifier, resolve to its pending row. A bare-identifier member also resolves to an implicit node created by a node reference elsewhere in the document; node references are resolved first for this reason.
-3. Otherwise, a node reference creates an implicit unlabeled `node` row and reports `unresolved-reference` as a warning; a member reference reports `unresolved-member` as an error and creates no row.
+3. Otherwise, a nested node reference creates an implicit unlabeled `node` row and reports `unresolved-reference` as a warning; a member reference reports `unresolved-member` as an error and creates no row.
 
 A row with an unresolved member, or with a member resolved to nothing, is dropped, and so is any row that contains a dropped row. Only the original error is reported for the cascade. Dropped rows follow the invalid-identifier rule: their identifiers are marked invalid for later references.
 
@@ -57,7 +63,7 @@ Derive each row's class from its member count and members' classes:
 
 A collection of relationships that is not connected is a `sub-graph`, not an error. An arrow chain is connected by construction, since consecutive hops share a node, so only the bracket spelling can produce a disconnected collection.
 
-A node-form pattern `(a)` asserts class `node`. When a node reference resolves to a definition of any other class, in either textual order, the reference reports `class-conflict` at the reference's span, and the relationship or annotation that contains the reference is dropped as in step 2. This also covers an arrow-form endpoint that resolves to a non-node row. When two elements are both definitions of the same identifier, `duplicate-definition` applies instead and `class-conflict` is not reported.
+A bare node appearance `(a)` or `[a]` asserts class `node`. When a nested node reference resolves to a definition of any other class, in either textual order, the reference reports `class-conflict` at the reference's span, and the relationship or annotation that contains the reference is dropped as in step 2. This also covers an arrow-form endpoint that resolves to a non-node row. A top-level bare node that restates a non-node row reports `class-conflict` at that node. When two appearances both carry content, `duplicate-definition` applies instead and `class-conflict` is not reported.
 
 The cascade of drops in steps 2 and 3 runs to a fixed point: a reference to a row that is dropped later resolves silently to nothing, whatever its position in the text.
 

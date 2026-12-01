@@ -1,1 +1,0 @@
-(case:Case {name: "A bare node after a relationship with that identifier is a duplicate", features: []})
