@@ -1,0 +1,116 @@
+---
+id: RFC-001
+title: Frame Model and Core Semantic Rules
+status: accepted
+created: 2026-11-21
+adrs: []
+---
+
+# RFC-001: Frame Model and Core Semantic Rules
+
+## 1. Summary
+
+[gram](https://github.com/gram-data/tree-sitter-gram) is a text notation for graph-shaped data: nodes `(a:Person {name: "Ada"})`, relationships `(a)-[:KNOWS]->(b)`, annotations `@k(v) (a)`, paths `(a)-[:R]->(b)-[:S]->(c)`, and general subject patterns `[s | a, b]`. Every form is a spelling of one data structure, a pattern: a subject (optional identifier, labels, properties) plus an ordered list of member patterns. `tree-sitter-gram` defines the concrete syntax and `gram-value` defines property values, but parsed syntax alone does not say which elements exist, which identifiers refer to the same element, or which documents are invalid.
+
+A **frame** answers those questions: a flat table with one row per element, each row carrying an identifier, an ordered member list of row references, and a fixed classification (`node`, `annotation`, `relationship`, `path`, `sub-graph`). Because every element is a row, identity must be reconciled. Because every row has a class, structural distinctions that a recursive pattern tree hides stay visible.
+
+This RFC settles the scope of the frame and the core rules that produce it: how a row's class is determined, how definitions and references resolve, what counts as an error, how paths and annotations lower, and where universal gram semantics end and consumer-specific subsets begin. Rule details beyond these, and all storage and API choices, belong to child ADRs.
+
+## 2. Problem / Motivation
+
+Tools that read gram each rebuild semantic rules, because syntax leaves key questions open:
+
+- **Lenient syntax trees.** `tree-sitter-gram` is built for incremental editor parsing. Repeated record keys parse without error, and malformed input yields `MISSING` or `ERROR` nodes rather than semantic diagnostics.
+- **Divergent lowerings.** `docs/gram-reference.md` (Section 12) in `tree-sitter-gram` lists multi-hop path lowering, document root representation, forward-reference mechanics, duplicate definitions, and self-reference as open issues. The existing readers disagree: the Rust library `pattern-rs` lowers `(a)-[:R]->(b)-[:S]->(c)` as a relationship `S` whose first member is relationship `R`, while the `tree-sitter-gram` README documents the flat form `[ | [R | a, b], [S | b, c] ]`.
+- **Lost distinctions.** Lowering straight to a recursive `Pattern<Subject>` discards arrow family and direction (`-->`, `--`, `<-->`, `==>`, `~~>`), collapses `:` and `::` label separators, and silently merges repeated property keys. The `relate-gram` graph loader's `SPIKE-006` probe records each of these; the kickoff note [design/notes/2026-11-16-layers-and-the-frame.md](../notes/2026-11-16-layers-and-the-frame.md) summarizes them.
+- **Duplicated downstream effort.** Property-graph tools such as `relate-gram` need to tell definitions from bare references, reject duplicate definitions, and check arity. Each currently implements those rules itself.
+
+## 3. Goals
+
+1. **Flat, identity-keyed frame.** An element table in which every row has a stable handle, an optional user-authored identifier, an ordered list of member references, and a classification fixed when the row is created.
+2. **Deterministic identity rules.** Definitions, references, forward references, duplicate definitions, class conflicts, and anonymous elements each resolve to specified rows and diagnostics.
+3. **Explicit lowering rules.** Class determination from member count and member classes, member ordering, and canonical lowering of multi-hop paths and annotations.
+4. **Profile separation.** A clear line between universal gram semantics (Layer 2, `gram-frame`) and stricter consumer subsets such as property-graph-only profiles.
+5. **Conformance testability.** The frame and its diagnostics are expressible as language-neutral cases: gram text in, expected frame and diagnostics out.
+
+## 4. Non-Goals
+
+- **Changing gram syntax.** `tree-sitter-gram` (`grammar.js`) remains the practical authority for syntax.
+- **Property-value semantics.** Value kinds, canonical text, and host-language mappings belong to `gram-value`.
+- **Physical layout and APIs.** Row-handle naming and assignment, side-table columns, in-memory table layouts, DataFrame bindings, and language-specific packages belong in child ADRs.
+- **A single database data model.** Property-graph rules (no multi-hop paths, required relationship labels) are consumer profiles, not universal gram rejections.
+
+## 5. Proposed Approach (high-level)
+
+### 5.1 Layered architecture
+
+`gram-frame` is **Layer 2**, between `tree-sitter-gram` (Layer 1, concrete syntax tree) and direct-to-frame or domain-specific loaders (Layer 3, such as `relate-gram`). Layer 2 consumes the syntax tree and `gram-value` values, reports syntactic and semantic diagnostics with source positions, and projects the document into a canonical frame. Layer 3 parsers may skip the syntax tree for footprint reasons; they must produce the same frame and diagnostics for the subset they accept.
+
+### 5.2 Patterns, classes, and annotations
+
+The pattern is the authoritative model; other forms are spellings of it:
+
+- `(a)-[r]->(b)` is `[r | a, b]`, and `(c)<-[r2]-(d)` is `[r2 | d, c]`.
+- `@k(v) (a)` is `[{k: v} | a]`, an anonymous annotation of the inline pattern that follows it.
+
+A row's **class** is determined by its member count and its members' classes. It is settled once references are resolved (§5.3) and is immutable afterward. The class is stored rather than recomputed, so consumers and conformance cases can filter and check rows without inspecting members, and a document whose rows disagree with their members is detectably malformed. The written form (arrow or bracket) does not select the class:
+
+- `node`: no members.
+- `annotation`: exactly one member, whatever it is.
+- `relationship`: two members, both `node`s.
+- `path`: two or more members, all `relationship`s, forming a connected walk (§5.4).
+- `sub-graph`: any other collection.
+
+Two spellings follow from this:
+
+- In path notation, `(a)` asserts class `node`. A bare identifier as a member inside `[v | ...]` is a class-agnostic reference to a row of any class, as in `[p | r1, r2]`.
+- The `@k(v)` shorthand wraps an inline pattern only. Annotating a row defined elsewhere is written in pattern notation: `[{k: v} | r1]`.
+- The arrow and bracket spellings of a relationship are equivalent when every endpoint is a `node`. Arrow form also asserts that its endpoints are nodes, so a non-node endpoint is an error there, while the bracket form `[r | a, b]` yields a `sub-graph`.
+
+### 5.3 Definitions, references, and errors
+
+Every row has a stable handle that members use to refer to it, including rows for anonymous elements, and a nullable identifier, the one the author wrote. Layer 2 resolves them in two passes over the whole document:
+
+- **Definitions.** An identifier may be defined once. Any second definition is an error, whether it repeats the first exactly or differs, and including a standalone bare `(a)`. The first definition is kept and the later one is dropped.
+- **References.** A node-form pattern with no labels and no properties, inside a relationship, refers to the row with identifier `a`, wherever it is defined. If nothing defines `a`, a warning is reported and an unlabeled `node` is created. With labels or properties, a node-form pattern is a definition. An annotation's inline target follows the same rule, and a top-level standalone `(a)` is a definition.
+- **Unresolved bare-identifier members.** A bare identifier as a member inside `[v | ...]` that no definition resolves is an error, and no row is created for it, because its class cannot be known.
+- **Class conflicts.** Node-form `(a)` asserts `node`, so it conflicts with any other class for the same identifier, in either order: `()-[r]->()` followed by `(r)`, or `(a)` followed by `[a | x, y]`. A conflict is an error.
+- **Invalid definitions.** A subject with a repeated property key is an error and produces no row. Its identifier is marked invalid: references to it resolve silently to nothing, rows that depend on them are dropped, and only the original error is reported.
+
+### 5.4 Paths
+
+A multi-hop path such as `(a)-[r1]->(b)<-[r2]-(c)` emits each `relationship` row (`[r1 | a, b]` and `[r2 | c, b]`) plus a `path` row whose members are those relationships in walk order. A single hop is only a relationship; it has no `path` row. A walk is connected when each relationship shares an endpoint with the one before it, whatever the arrow family or direction. Each relationship's own member order follows its arrow, so a reversed arrow does not change the relationship's endpoints. All member lists preserve walk or source order, so outputs are deterministic.
+
+### 5.5 Profiles and provenance
+
+Consumers such as `relate-gram` accept a property-graph-friendly subset (arrow-syntax relationships only, no annotations or paths, strict duplicate-key and dangling-reference rejection). Profiles apply at two levels: frame-level rules (classes, arity) and syntax-level rules (arrow family, `:` vs `::`, bracket vs arrow spelling).
+
+The element table carries only what the class and identity rules need, so that Layer 2 and Layer 3 producers can emit identical tables. Syntax-level facts (arrow family and direction, label separator, source spans, the grammar node a value came from) live in an optional provenance table keyed by row handle, produced by Layer 2 only. A profile that needs provenance runs on Layer 2; one that needs only the element table also runs on any conforming Layer 3 parser.
+
+### 5.6 Conformance format
+
+Each conformance case is a gram input, an expected frame, and expected diagnostics. Expected frames are written in gram as a flat list of subject patterns whose members are bare-identifier references. Expected diagnostics are listed beside them with a code, severity, and source span.
+
+## 6. Alternatives Considered
+
+- **Recursive `Pattern<Subject>` as the sole canonical model.** Rejected: it erases classification, leaves identity reconciliation to every consumer, and forces them to rediscover nodes, relationships, and paths from nested patterns.
+- **Class determined by written form** (arrow means `relationship`, `[x | a, b]` means `sub-graph`). Rejected: patterns with node endpoints would produce different frames depending on spelling, instead of structure alone. Spelling is recorded as provenance.
+- **Class determined by member count alone.** Rejected: a two-member pattern may be a relationship or a collection of non-nodes, and a path is valid only if its members are connected relationships, which needs member classes.
+- **Deriving class on demand instead of storing it.** Rejected: every consumer and conformance case would re-implement the derivation, and rows that disagree with their members could not be reported as malformed.
+- **A `path` row without its `relationship` rows.** Rejected: profiles that forbid paths would have to re-derive relationships from the path row.
+- **Merging duplicate definitions, or last-wins on repeated keys.** Rejected: both let invalid documents yield a frame that looks valid, and neither can be recovered by a stricter consumer after the fact.
+- **Encoding property-graph restrictions into universal gram semantics.** Rejected: gram supports annotations, sub-graphs, undirected and bidirectional arrows, and arbitrary subject patterns, and rejecting them universally would invalidate valid documents.
+
+## 7. Open Questions
+
+7.1. **Leading metadata record.** The top-level header record `{...}` belongs to the frame. Whether it is a reserved document row for uniform table access or separate metadata beside the element table is left to a child ADR backed by a spike.
+
+7.2. **Profile declaration.** Whether profiles are expressed as a declarative schema evaluated by Layer 2 or as a structured policy hook is left to a child ADR.
+
+7.3. **Partial frames after errors.** An invalid definition produces no row while the rest of the document still yields rows. Whether conformance requires Layer 3 parsers to reproduce that partial frame or allows them to stop at the first error is unsettled.
+
+7.4. **Row handle and provenance layout.** Handle naming and assignment, and the provenance table's columns, are left to child ADRs. The `SPIKE-007` findings (spans on tokens and identifiers, the originating grammar node kind) are the starting inventory.
+
+## 8. ADRs
+
+_(populated automatically as `/adr-create` links ADRs to this RFC)_
