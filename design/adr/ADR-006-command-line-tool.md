@@ -1,7 +1,7 @@
 ---
 id: ADR-006
 title: A Command-Line Tool for Checking and Inspecting Frames
-status: proposed
+status: accepted
 rfcs: [RFC-001]
 created: 2026-12-01
 ---
