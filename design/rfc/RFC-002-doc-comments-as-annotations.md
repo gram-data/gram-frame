@@ -1,7 +1,7 @@
 ---
 id: RFC-002
 title: Doc Comments as Annotations
-status: draft
+status: review
 created: 2026-12-01
 adrs: []
 ---
