@@ -41,7 +41,10 @@ fn a_clean_expression_exits_zero_and_prints_nothing() {
 fn an_error_exits_one_with_a_located_line() {
     let o = run(&["check", "-e", "(a {x: 1})\n(a {x: 2})"]);
     assert_eq!(o.status.code(), Some(1));
-    assert_eq!(stdout(&o), "-e:2:1: error[duplicate-definition]: \"a\" is already defined\n");
+    assert_eq!(
+        stdout(&o),
+        "-e:2:1: error[duplicate-definition]: \"a\" is already defined\n  help: \"a\" was first defined on line 1. To refer to it, write only the identifier; to define another element, use a different identifier.\n"
+    );
 }
 
 #[test]
@@ -71,6 +74,7 @@ fn json_uses_the_gram_lint_envelope() {
     assert_eq!(d["rule"], "duplicate-definition");
     assert_eq!(d["code"], "duplicate-definition");
     assert_eq!(d["severity"], "error");
+    assert!(d["help"].as_str().unwrap().contains("first defined on line 1"));
     // UTF-16 units: `é` is one unit.
     assert_eq!(d["range"]["start"]["character"], 13);
 }

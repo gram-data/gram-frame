@@ -189,10 +189,20 @@ fn syntax_diagnostics(doc: &mut Doc<'_>, root: Node<'_>) {
     while let Some(n) = stack.pop() {
         if n.is_error() {
             let span = n.byte_range();
-            doc.report(Code::SyntaxError, span, "syntax error");
+            doc.report(
+                Code::SyntaxError,
+                span,
+                "syntax error",
+                "Check this text and the lines just before it for a missing or extra bracket, parenthesis, brace, comma or colon.",
+            );
         } else if n.is_missing() {
             let span = n.byte_range();
-            doc.report(Code::MissingToken, span, format!("missing {}", n.kind()));
+            doc.report(
+                Code::MissingToken,
+                span,
+                format!("missing {}", n.kind()),
+                format!("Insert the missing {} here; an opening bracket or parenthesis earlier in the text is waiting for it.", n.kind()),
+            );
         } else if n.has_error() {
             let mut c = n.walk();
             stack.extend(n.children(&mut c));
@@ -205,9 +215,14 @@ fn bad(n: Node<'_>) -> bool {
 }
 
 impl<'s> Doc<'s> {
-    fn report(&mut self, code: Code, span: Range<usize>, message: impl Into<String>) {
-        let d = Diagnostic::new(self.src, code, span, message);
+    fn report(&mut self, code: Code, span: Range<usize>, message: impl Into<String>, help: impl Into<String>) {
+        let d = Diagnostic::new(self.src, code, span, message, help);
         self.diags.push(d);
+    }
+
+    /// The line, from 1, that holds a byte offset.
+    fn line_of(&self, offset: usize) -> usize {
+        1 + self.src.as_bytes()[..offset.min(self.src.len())].iter().filter(|&&b| b == b'\n').count()
     }
 
     // ---- step 1: collect --------------------------------------------------------------------
@@ -327,7 +342,8 @@ impl<'s> Doc<'s> {
         let mut valid = true;
         for item in items {
             if !seen.insert(item.key.clone()) {
-                self.report(Code::DuplicateKey, item.span, format!("property key {:?} is repeated", item.key));
+                let help = format!("Remove the repeated {:?} or rename it; a key may appear once in a record.", item.key);
+                self.report(Code::DuplicateKey, item.span, format!("property key {:?} is repeated", item.key), help);
                 valid = false;
                 continue;
             }
@@ -342,7 +358,12 @@ impl<'s> Doc<'s> {
                     entries.push((item.key, v));
                 }
                 Err(msg) => {
-                    self.report(Code::InvalidValue, item.value.byte_range(), msg);
+                    self.report(
+                        Code::InvalidValue,
+                        item.value.byte_range(),
+                        msg,
+                        format!("Rewrite the value of {:?} as a number, a string, a boolean, a range, an array, or a tagged string that gram accepts.", item.key),
+                    );
                     valid = false;
                 }
             }
@@ -566,7 +587,9 @@ impl<'s> Doc<'s> {
                 if table.contains_key(id) {
                     alive[d] = false;
                     let span = self.defs[d].span.clone();
-                    self.report(Code::DuplicateDefinition, span, format!("{id:?} is already defined"));
+                    let first = self.line_of(self.defs[table[id]].span.start);
+                    let help = format!("{id:?} was first defined on line {first}. To refer to it, write only the identifier; to define another element, use a different identifier.");
+                    self.report(Code::DuplicateDefinition, span, format!("{id:?} is already defined"), help);
                     continue;
                 }
                 if invalid.contains(id) {
@@ -627,7 +650,8 @@ impl<'s> Doc<'s> {
                 Target::Implicit(j)
             } else {
                 let span = self.node_refs[r].span.clone();
-                self.report(Code::UnresolvedReference, span, format!("{id:?} is not defined; an implicit node is created"));
+                let help = format!("If {id:?} should be a defined element, write it once with its labels or properties, such as ({id}:Label); if it names an existing element, check the spelling.");
+                self.report(Code::UnresolvedReference, span, format!("{id:?} is not defined; an implicit node is created"), help);
                 let id_span = self.node_refs[r].id_span.clone();
                 implicit_at.push((self.node_refs[r].span.clone(), id_span));
                 implicit.push(id.clone());
@@ -652,7 +676,8 @@ impl<'s> Doc<'s> {
                 Target::Implicit(j)
             } else {
                 let span = self.bare_refs[r].span.clone();
-                self.report(Code::UnresolvedMember, span, format!("{id:?} is not defined"));
+                let help = format!("Define {id:?} elsewhere in the document, or check its spelling; a member written as a bare identifier must name an element that exists.");
+                self.report(Code::UnresolvedMember, span, format!("{id:?} is not defined"), help);
                 Target::None
             };
         }
@@ -691,7 +716,9 @@ impl<'s> Doc<'s> {
             } else {
                 let span = self.defs[d].span.clone();
                 let id = self.defs[d].id.clone().unwrap_or_default();
-                self.report(Code::EndpointConflict, span, format!("{id:?} is already a relationship between other endpoints"));
+                let first = self.line_of(self.defs[orig].span.start);
+                let help = format!("{id:?} was first defined on line {first}. Repeat it with the same endpoints, or give this relationship a different identifier.");
+                self.report(Code::EndpointConflict, span, format!("{id:?} is already a relationship between other endpoints"), help);
             }
         }
         for row in mt.iter_mut() {
@@ -720,7 +747,12 @@ impl<'s> Doc<'s> {
             for (_, members) in cycles {
                 let closing = *members.iter().max_by_key(|&&m| pos[m]).expect("a cycle has rows");
                 let span = self.defs[closing].span.clone();
-                self.report(Code::ContainmentCycle, span, "a row contains itself through its members");
+                self.report(
+                    Code::ContainmentCycle,
+                    span,
+                    "a row contains itself through its members",
+                    "Remove a member from one of the elements on the cycle so that none contains itself, directly or through its members.",
+                );
                 for m in members {
                     alive[m] = false;
                 }
@@ -758,7 +790,8 @@ impl<'s> Doc<'s> {
                     if cls != Class::Node {
                         let span = self.node_refs[r].span.clone();
                         let id = self.node_refs[r].id.clone();
-                        self.report(Code::ClassConflict, span, format!("{id:?} is a {cls}, not a node"));
+                        let help = format!("({id}) can only refer to a node, and {id:?} is a {cls}. Name a node here, or write {id:?} without parentheses where a {cls} is allowed.");
+                        self.report(Code::ClassConflict, span, format!("{id:?} is a {cls}, not a node"), help);
                         dead = true;
                         continue;
                     }
@@ -782,7 +815,8 @@ impl<'s> Doc<'s> {
                 let span = self.defs[d].span.clone();
                 let id = self.defs[d].id.clone().unwrap_or_default();
                 let cls = class[orig].expect("checked above");
-                self.report(Code::ClassConflict, span, format!("{id:?} is a {cls}, not a node"));
+                let help = format!("A node pattern can only refer to a node, and {id:?} is a {cls}. Use a different identifier for the node, or refer to the {cls} without parentheses.");
+                self.report(Code::ClassConflict, span, format!("{id:?} is a {cls}, not a node"), help);
             }
         }
 

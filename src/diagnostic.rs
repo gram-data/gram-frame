@@ -84,10 +84,12 @@ pub struct Diagnostic {
     pub column: usize,
     /// Text for a person; not part of the contract.
     pub message: String,
+    /// What the author can do about it, for a person; never empty and not part of the contract.
+    pub help: String,
 }
 
 impl Diagnostic {
-    pub(crate) fn new(src: &str, code: Code, span: Range<usize>, message: impl Into<String>) -> Self {
+    pub(crate) fn new(src: &str, code: Code, span: Range<usize>, message: impl Into<String>, help: impl Into<String>) -> Self {
         let before = &src.as_bytes()[..span.start.min(src.len())];
         let line = 1 + before.iter().filter(|&&b| b == b'\n').count();
         let line_start = before.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
@@ -98,6 +100,7 @@ impl Diagnostic {
             line,
             column: before.len() - line_start + 1,
             message: message.into(),
+            help: help.into(),
         }
     }
 }

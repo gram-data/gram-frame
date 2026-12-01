@@ -698,3 +698,19 @@ fn the_frame_row_is_never_dropped() {
         assert_eq!(lower(src).frame.rows()[0].class, Class::Frame, "{src:?}");
     }
 }
+
+#[test]
+fn a_duplicate_definition_says_where_the_first_one_is() {
+    let out = lower("(a {x: 1})\n\n(a {x: 2})");
+    let d = &out.diagnostics[0];
+    assert!(d.help.contains("first defined on line 1"), "{}", d.help);
+}
+
+#[test]
+fn every_diagnostic_has_a_help() {
+    for src in ["(a {x: 1})(a {x: 2})", "(a", "{k: 1, k: 2}", "(a)-[:K]->(b)", "[x | nope]", "(a {k: tag`x`})"] {
+        for d in lower(src).diagnostics {
+            assert!(!d.help.trim().is_empty(), "{src}: {} has no help", d.code);
+        }
+    }
+}

@@ -300,6 +300,9 @@ fn run_case(case: &Case) -> Result<(), String> {
             end: d.span.end,
         })
         .collect();
+    if let Some(d) = out.diagnostics.iter().find(|d| d.help.trim().is_empty()) {
+        return Err(format!("the {} diagnostic at {}..{} has no help text", d.code, d.span.start, d.span.end));
+    }
     let violations = out.frame.validate();
     if !violations.is_empty() {
         return Err(format!("the frame violates its invariants: {violations:?}"));

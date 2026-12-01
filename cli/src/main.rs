@@ -119,14 +119,14 @@ fn severity(s: gram_frame::Severity) -> &'static str {
     }
 }
 
-/// One line per diagnostic: `path:line:column: severity[code]: message`.
+/// Each diagnostic as `path:line:column: severity[code]: message`, then its help on an indented line.
 fn lines(src: &Source, low: &Lowering) -> Vec<String> {
     let index = LineIndex::new(&src.text);
     low.diagnostics
         .iter()
         .map(|d| {
             let p = index.locate(d.span.start);
-            format!("{}:{}:{}: {}[{}]: {}", src.path, p.line + 1, p.chars + 1, severity(d.severity), d.code, d.message)
+            format!("{}:{}:{}: {}[{}]: {}\n  help: {}", src.path, p.line + 1, p.chars + 1, severity(d.severity), d.code, d.message, d.help)
         })
         .collect()
 }
@@ -148,7 +148,7 @@ fn lsp_diagnostics(src: &Source, low: &Lowering) -> Vec<Diagnostic> {
             message: d.message.clone(),
             range: Range { start: at(d.span.start), end: at(d.span.end) },
             code: Some(d.code.as_str().to_string()),
-            help: None,
+            help: Some(d.help.clone()),
         })
         .collect()
 }
