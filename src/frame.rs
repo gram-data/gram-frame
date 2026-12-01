@@ -20,6 +20,9 @@ pub enum Class {
     Path,
     /// Any other collection.
     SubGraph,
+    /// The document itself: row 0, the pattern that holds every other row. Its record is the document's header.
+    /// It is the only row of this class, it has no members, and its class is not derived.
+    Document,
 }
 
 impl Class {
@@ -31,6 +34,7 @@ impl Class {
             Class::Relationship => "relationship",
             Class::Path => "path",
             Class::SubGraph => "sub-graph",
+            Class::Document => "document",
         }
     }
 }
@@ -77,6 +81,15 @@ pub enum Violation {
         /// A row on the cycle.
         row: Handle,
     },
+    /// Row 0 is not the document row, or the frame has no rows.
+    MissingDocument,
+    /// A row other than row 0 has the class `document`.
+    StrayDocument {
+        /// The row.
+        row: Handle,
+    },
+    /// The document row has members. Its containment of every row is implicit.
+    DocumentHasMembers,
     /// A row's class differs from the class its members determine.
     ClassMismatch {
         /// The row.
@@ -119,6 +132,18 @@ impl Frame {
     pub fn validate(&self) -> Vec<Violation> {
         let mut out = Vec::new();
         let n = self.rows.len();
+
+        if self.rows.first().map(|r| r.class) != Some(Class::Document) {
+            out.push(Violation::MissingDocument);
+        }
+        for (i, row) in self.rows.iter().enumerate().skip(1) {
+            if row.class == Class::Document {
+                out.push(Violation::StrayDocument { row: i as Handle });
+            }
+        }
+        if self.rows.first().is_some_and(|r| r.class == Class::Document && !r.members.is_empty()) {
+            out.push(Violation::DocumentHasMembers);
+        }
 
         let mut seen = HashSet::new();
         for row in &self.rows {
@@ -177,6 +202,9 @@ impl Frame {
         }
 
         for (i, row) in self.rows.iter().enumerate() {
+            if row.class == Class::Document {
+                continue;
+            }
             let shapes: Vec<Shape<Handle>> = row
                 .members
                 .iter()

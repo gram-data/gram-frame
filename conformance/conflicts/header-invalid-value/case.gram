@@ -1,0 +1,1 @@
+(case:Case {name: "A rejected header value is reported and the other entries stay", features: [header-record]})

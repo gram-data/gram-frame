@@ -1,12 +1,12 @@
-[anon-0 | anon-1, anon-3, anon-5, anon-7, anon-9]
-[anon-1 | a, b]
+[anon-1 | anon-2, anon-4, anon-6, anon-8, anon-10]
+[anon-2 | a, b]
 (a:A)
-[anon-3 | b, c]
+[anon-4 | b, c]
 (b:B)
-[anon-5 | c, d]
+[anon-6 | c, d]
 (c:C)
-[anon-7 | d, e]
+[anon-8 | d, e]
 (d:D)
-[anon-9 | f, e]
+[anon-10 | f, e]
 (e:E)
 (f:F)

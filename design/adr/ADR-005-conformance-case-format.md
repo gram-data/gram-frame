@@ -29,7 +29,7 @@ A case is a directory `conformance/<topic>/<case-id>/`, with `<case-id>` lower-c
 
 ### 2.2 Expected table
 
-`frame.gram` is a flat list of top-level subject patterns, one per row, in row order (ADR-001). Row `n` is the n-th pattern in the file.
+`frame.gram` is a flat list of top-level subject patterns, one per row after the document row, in row order (ADR-001). The file's own header record is the document row's record, and the document row is otherwise implicit. Row `n` is the pattern at position `n` counting the document row as 0, so the first pattern is row 1.
 
 - A node row is written `(id:Labels {props})`.
 - Any other row is written `[id:Labels {props} | m1, m2]`, with members as bare identifiers.

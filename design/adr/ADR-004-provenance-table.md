@@ -26,7 +26,7 @@ The table has one record per element row, joined on `row` (ADR-001):
 |---|---|---|
 | `row` | row handle | The element this record describes. |
 | `span` | byte range | The element's text. For a hop of an arrow chain, from the hop's left node through its right node. For an implicit row, the first reference to it. |
-| `spelling` | enum | How the element was written: `node`, `arrow`, `bracket`, `path`, `annotation-shorthand`, `bare-reference`. |
+| `spelling` | enum | How the element was written: `node`, `arrow`, `bracket`, `path`, `annotation-shorthand`, `bare-reference`, `document`. The document row, row 0, spans the whole text and has no identifier, labels, or arrow; the header's properties are recorded under it. |
 | `id_span` | byte range or null | The identifier's text. |
 | `arrow` | record or null | For relationships written in arrow form: `family`, from the arrow's body character: `single` (`-`), `double` (`=`), or `squiggle` (`~`); and `direction`: `forward`, `backward`, `both`, or `none` (undirected; `Direction::Undirected` in the Rust API). These follow the four arrow node kinds in the grammar (`undirected_arrow`, `left_arrow`, `right_arrow`, `bidirectional_arrow`). |
 | `label_seps` | list of `:` or `::` | One per entry of the row's `labels`. |

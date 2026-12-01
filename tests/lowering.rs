@@ -3,7 +3,9 @@
 use gram_frame::{lower, Class, Frame, Row, Severity, Violation};
 use gram_value::Value;
 
-/// One line per row: `handle class id [members]`.
+/// One line per element row: `handle class id [members]`. The document row (row 0) is left out and the other rows
+/// are numbered from 0, so each expectation reads as the elements of the document. The document row has its own
+/// tests below.
 fn table(src: &str) -> Vec<String> {
     let out = lower(src);
     assert_eq!(out.frame.validate(), vec![], "frame of {src:?} violates its invariants");
@@ -11,9 +13,10 @@ fn table(src: &str) -> Vec<String> {
         .rows()
         .iter()
         .enumerate()
+        .skip(1)
         .map(|(i, r)| {
-            let members: Vec<String> = r.members.iter().map(|m| m.to_string()).collect();
-            format!("{i} {} {} [{}]", r.class, r.id.as_deref().unwrap_or("-"), members.join(","))
+            let members: Vec<String> = r.members.iter().map(|m| (m - 1).to_string()).collect();
+            format!("{} {} {} [{}]", i - 1, r.class, r.id.as_deref().unwrap_or("-"), members.join(","))
         })
         .collect()
 }
@@ -34,7 +37,7 @@ fn codes(src: &str) -> Vec<&'static str> {
 // ---- ADR-001: rows, handles ------------------------------------------------------------------
 
 #[test]
-fn empty_document_has_no_rows() {
+fn empty_document_has_no_element_rows() {
     assert_eq!(table(""), Vec::<String>::new());
     assert_eq!(diags(""), Vec::<String>::new());
 }
@@ -43,7 +46,7 @@ fn empty_document_has_no_rows() {
 fn row_carries_subject_columns() {
     let out = lower(r#"(a:Person:Admin {name: "Ada", age: 36})"#);
     assert!(out.diagnostics.is_empty());
-    let row = &out.frame.rows()[0];
+    let row = &out.frame.rows()[1];
     assert_eq!(row.id.as_deref(), Some("a"));
     assert_eq!(row.class, Class::Node);
     assert_eq!(row.labels, ["Person", "Admin"]);
@@ -55,7 +58,7 @@ fn row_carries_subject_columns() {
 #[test]
 fn double_colon_labels_are_plain_labels() {
     let out = lower("(a::Person)");
-    assert_eq!(out.frame.rows()[0].labels, ["Person"]);
+    assert_eq!(out.frame.rows()[1].labels, ["Person"]);
 }
 
 #[test]
@@ -133,7 +136,7 @@ fn standalone_bare_node_restates_or_declares() {
     assert!(diags("(a)\n(a)").is_empty());
     // With a definition elsewhere, before or after, it restates that element.
     assert_eq!(table("(a:X)\n(a)"), ["0 node a []"]);
-    assert_eq!(lower("(a)\n(a:X)").frame.rows()[0].labels, ["X"]);
+    assert_eq!(lower("(a)\n(a:X)").frame.rows()[1].labels, ["X"]);
     assert_eq!(table("(a)\n(a:X)").len(), 1);
     assert!(diags("(a:X)\n(a)\n(a)").is_empty());
 }
@@ -172,8 +175,8 @@ fn bare_arrow_before_its_definition_restates_it() {
     let src = "(x)-[r]->(y)\n(x:X)-[r:REL]->(y:Y)";
     assert!(diags(src).is_empty());
     let out = lower(src);
-    assert_eq!(out.frame.rows().len(), 3);
-    assert_eq!(out.frame.rows()[0].labels, ["REL"]);
+    assert_eq!(out.frame.rows().len(), 4);
+    assert_eq!(out.frame.rows()[1].labels, ["REL"]);
 }
 
 #[test]
@@ -230,8 +233,8 @@ fn unresolved_node_reference_warns_and_creates_a_node() {
     assert_eq!(d.code.as_str(), "unresolved-reference");
     assert_eq!(d.severity, Severity::Warning);
     assert_eq!(&"(a:A)-[:R]->(b)"[d.span.clone()], "(b)");
-    assert_eq!(out.frame.rows()[2].id.as_deref(), Some("b"));
-    assert_eq!(out.frame.rows()[2].class, Class::Node);
+    assert_eq!(out.frame.rows()[3].id.as_deref(), Some("b"));
+    assert_eq!(out.frame.rows()[3].class, Class::Node);
 }
 
 #[test]
@@ -243,8 +246,8 @@ fn an_unresolved_name_is_reported_once() {
 fn first_definition_wins_whether_or_not_it_repeats_exactly() {
     let out = lower("(a:X {k: 1})\n(a:X {k: 1})\n(a:Y)");
     assert_eq!(out.diagnostics.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(), ["duplicate-definition"; 2]);
-    assert_eq!(out.frame.rows().len(), 1);
-    assert_eq!(out.frame.rows()[0].labels, ["X"]);
+    assert_eq!(out.frame.rows().len(), 2);
+    assert_eq!(out.frame.rows()[1].labels, ["X"]);
 }
 
 #[test]
@@ -408,7 +411,7 @@ fn walk_is_connected_whatever_the_arrows() {
     ] {
         let out = lower(src);
         assert!(out.diagnostics.is_empty(), "{src}");
-        assert_eq!(out.frame.rows()[0].class, Class::Path, "{src}");
+        assert_eq!(out.frame.rows()[1].class, Class::Path, "{src}");
     }
 }
 
@@ -433,11 +436,11 @@ fn annotation_is_a_row_with_one_member() {
     let out = lower("@k(1) (a:N)");
     assert!(out.diagnostics.is_empty());
     let rows = out.frame.rows();
-    assert_eq!(rows[0].class, Class::Annotation);
-    assert_eq!(rows[0].id, None);
-    assert_eq!(rows[0].props.get("k"), Some(&Value::integer(1)));
-    assert_eq!(rows[0].members, [1]);
-    assert_eq!(rows[1].id.as_deref(), Some("a"));
+    assert_eq!(rows[1].class, Class::Annotation);
+    assert_eq!(rows[1].id, None);
+    assert_eq!(rows[1].props.get("k"), Some(&Value::integer(1)));
+    assert_eq!(rows[1].members, [2]);
+    assert_eq!(rows[2].id.as_deref(), Some("a"));
 }
 
 #[test]
@@ -445,7 +448,7 @@ fn several_annotations_make_one_record() {
     let out = lower("@a(1) @b(2) (n:N)");
     let rows = out.frame.rows();
     assert_eq!(rows.iter().filter(|r| r.class == Class::Annotation).count(), 1);
-    assert_eq!(rows[0].props.len(), 2);
+    assert_eq!(rows[1].props.len(), 2);
     assert_eq!(codes("@a(1) @a(2) (n:N)"), ["duplicate-key"]);
 }
 
@@ -453,7 +456,7 @@ fn several_annotations_make_one_record() {
 fn identified_annotation_carries_id_and_labels() {
     let out = lower("@@note:Note @k(1) (n:N)");
     assert!(out.diagnostics.is_empty());
-    let row = &out.frame.rows()[0];
+    let row = &out.frame.rows()[1];
     assert_eq!(row.id.as_deref(), Some("note"));
     assert_eq!(row.labels, ["Note"]);
 }
@@ -465,7 +468,7 @@ fn annotation_target_follows_the_reference_rule() {
     assert_eq!(codes(src), ["unresolved-reference"]);
     assert_eq!(table(src), ["0 annotation - [1]", "1 node a []"]);
     // Annotating a relationship.
-    assert_eq!(lower("@k(1) (a:N)-[:R]->(b:N)").frame.rows()[1].class, Class::Relationship);
+    assert_eq!(lower("@k(1) (a:N)-[:R]->(b:N)").frame.rows()[2].class, Class::Relationship);
 }
 
 #[test]
@@ -479,7 +482,7 @@ fn nested_subject_patterns_lower_in_order() {
 }
 
 #[test]
-fn header_record_is_not_a_row() {
+fn header_record_is_not_an_element_row() {
     assert_eq!(table("{title: \"x\"}\n(a:N)"), ["0 node a []"]);
 }
 
@@ -545,10 +548,15 @@ fn row(id: Option<&str>, class: Class, members: &[u32]) -> Row {
     Row { id: id.map(str::to_string), class, labels: vec![], props: Default::default(), members: members.to_vec() }
 }
 
+fn doc() -> Row {
+    row(None, Class::Document, &[])
+}
+
 #[test]
 fn validate_accepts_a_well_formed_table() {
     let f = Frame::from_rows(vec![
-        row(Some("r"), Class::Relationship, &[1, 2]),
+        doc(),
+        row(Some("r"), Class::Relationship, &[2, 3]),
         row(Some("a"), Class::Node, &[]),
         row(Some("b"), Class::Node, &[]),
     ]);
@@ -557,19 +565,36 @@ fn validate_accepts_a_well_formed_table() {
 
 #[test]
 fn validate_reports_each_invariant() {
-    let dup = Frame::from_rows(vec![row(Some("a"), Class::Node, &[]), row(Some("a"), Class::Node, &[])]);
+    let dup = Frame::from_rows(vec![doc(), row(Some("a"), Class::Node, &[]), row(Some("a"), Class::Node, &[])]);
     assert_eq!(dup.validate(), vec![Violation::DuplicateId { id: "a".into() }]);
 
-    let range = Frame::from_rows(vec![row(None, Class::Annotation, &[5])]);
-    assert_eq!(range.validate(), vec![Violation::MemberOutOfRange { row: 0, member: 5 }]);
+    let range = Frame::from_rows(vec![doc(), row(None, Class::Annotation, &[5])]);
+    assert_eq!(range.validate(), vec![Violation::MemberOutOfRange { row: 1, member: 5 }]);
 
-    let cycle = Frame::from_rows(vec![row(None, Class::Annotation, &[1]), row(None, Class::Annotation, &[0])]);
+    let cycle = Frame::from_rows(vec![doc(), row(None, Class::Annotation, &[2]), row(None, Class::Annotation, &[1])]);
     assert!(matches!(cycle.validate()[0], Violation::Cycle { .. }));
 
-    let mismatch = Frame::from_rows(vec![row(None, Class::Relationship, &[1]), row(None, Class::Node, &[])]);
+    let mismatch = Frame::from_rows(vec![doc(), row(None, Class::Relationship, &[2]), row(None, Class::Node, &[])]);
     assert_eq!(
         mismatch.validate(),
-        vec![Violation::ClassMismatch { row: 0, stored: Class::Relationship, derived: Class::Annotation }]
+        vec![Violation::ClassMismatch { row: 1, stored: Class::Relationship, derived: Class::Annotation }]
+    );
+}
+
+#[test]
+fn validate_requires_exactly_the_document_row_first_and_empty() {
+    assert_eq!(Frame::from_rows(vec![]).validate(), vec![Violation::MissingDocument]);
+    assert_eq!(
+        Frame::from_rows(vec![row(None, Class::Node, &[])]).validate(),
+        vec![Violation::MissingDocument]
+    );
+    assert_eq!(
+        Frame::from_rows(vec![doc(), doc()]).validate(),
+        vec![Violation::StrayDocument { row: 1 }]
+    );
+    assert_eq!(
+        Frame::from_rows(vec![row(None, Class::Document, &[1]), row(None, Class::Node, &[])]).validate(),
+        vec![Violation::DocumentHasMembers]
     );
 }
 
@@ -595,4 +620,81 @@ fn every_lowered_table_validates() {
 fn lowering_is_deterministic() {
     let src = "(a)-[:R]->(b)\n(b:X)\n@k(1) (c)\n[p | a, c]";
     assert_eq!(lower(src), lower(src));
+}
+
+// ---- ADR-001: the document row ----------------------------------------------------------------
+
+#[test]
+fn every_frame_starts_with_the_document_row() {
+    for src in ["", "(a:N)", "()-[:R]->()", "@k(1) (a:N)", "(a)-[:R]->(b)"] {
+        let out = lower(src);
+        let row = &out.frame.rows()[0];
+        assert_eq!(row.class, Class::Document, "{src:?}");
+        assert_eq!((row.id.as_deref(), row.labels.len(), row.members.len()), (None, 0, 0), "{src:?}");
+        assert_eq!(out.frame.rows().iter().filter(|r| r.class == Class::Document).count(), 1);
+    }
+}
+
+#[test]
+fn an_empty_document_is_one_row_with_an_empty_record() {
+    let out = lower("");
+    assert_eq!(out.frame.rows().len(), 1);
+    assert!(out.frame.rows()[0].props.is_empty());
+    assert!(out.diagnostics.is_empty());
+}
+
+#[test]
+fn the_document_class_is_not_derived_from_the_statements() {
+    // One statement would be an annotation, two nodes a relationship, and connected relationships a path.
+    for src in ["(a:N)", "(a:N)\n(b:N)", "(a:N)-[r:R]->(b:N)\n(b)-[s:R]->(c:N)"] {
+        assert_eq!(lower(src).frame.rows()[0].class, Class::Document, "{src:?}");
+    }
+}
+
+#[test]
+fn the_header_record_is_the_document_record() {
+    let out = lower("{kind: \"ontology\", version: 2}\n(a:N)");
+    assert!(out.diagnostics.is_empty());
+    let doc = &out.frame.rows()[0];
+    assert_eq!(doc.props.get("kind"), Some(&Value::string("ontology")));
+    assert_eq!(doc.props.get("version"), Some(&Value::integer(2)));
+    assert_eq!(table("{kind: \"x\"}\n(a:N)"), ["0 node a []"]);
+}
+
+#[test]
+fn a_repeated_header_key_is_reported_and_the_first_is_kept() {
+    let src = "{kind: \"reject\", kind: \"load\"}\n(a:N)";
+    let out = lower(src);
+    let d: Vec<_> = out.diagnostics.iter().map(|d| (d.code.as_str(), &src[d.span.clone()])).collect();
+    assert_eq!(d, [("duplicate-key", "kind: \"load\"")]);
+    assert_eq!(out.frame.rows()[0].props.get("kind"), Some(&Value::string("reject")));
+    // The rest of the document is unaffected.
+    assert_eq!(table(src), ["0 node a []"]);
+    assert_eq!(out.frame.validate(), vec![]);
+}
+
+#[test]
+fn a_rejected_header_value_is_reported_and_the_other_entries_stay() {
+    let src = "{ok: 1, bad: {x: 1, x: 2}, also: true}\n(a:N)";
+    let out = lower(src);
+    assert_eq!(out.diagnostics.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(), ["invalid-value"]);
+    let doc = &out.frame.rows()[0];
+    assert_eq!(doc.props.get("ok"), Some(&Value::integer(1)));
+    assert_eq!(doc.props.get("also"), Some(&Value::boolean(true)));
+    assert_eq!(doc.props.get("bad"), None);
+}
+
+#[test]
+fn a_header_with_a_syntax_error_gives_an_empty_record() {
+    let out = lower("{kind: }\n(a:N)");
+    assert!(out.diagnostics.iter().any(|d| d.code.as_str() == "syntax-error" || d.code.as_str() == "missing-token"));
+    assert!(out.frame.rows()[0].props.is_empty());
+    assert_eq!(table("{kind: }\n(a:N)"), ["0 node a []"]);
+}
+
+#[test]
+fn the_document_row_is_never_dropped() {
+    for src in ["[a | a]", "(a {k: 1, k: 2})", "(a", "[p | missing]"] {
+        assert_eq!(lower(src).frame.rows()[0].class, Class::Document, "{src:?}");
+    }
 }

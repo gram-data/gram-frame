@@ -14,7 +14,7 @@
 //! let out = lower("(a:Person)-[:KNOWS]->(b:Person)");
 //! assert!(out.diagnostics.is_empty());
 //! let classes: Vec<_> = out.frame.rows().iter().map(|r| r.class).collect();
-//! assert_eq!(classes, [Class::Relationship, Class::Node, Class::Node]);
+//! assert_eq!(classes, [Class::Document, Class::Relationship, Class::Node, Class::Node]);
 //! ```
 
 #![forbid(unsafe_code)]

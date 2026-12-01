@@ -47,6 +47,8 @@ Diagnostics are ordered by `span.start`, then by `code`. Each condition is repor
 | `invalid-value` | error | A property value that `gram-value` rejects, such as a map value with a repeated key. The subject produces no row, like `duplicate-key`. |
 | `unresolved-reference` | warning | A node reference has no definition and an implicit node was created. |
 
+`duplicate-key` and `invalid-value` apply to the header record as to any other record. The document row keeps the entries that were valid.
+
 New codes are added only by a new ADR or an amendment to this one; a code is never renamed or reused.
 
 ### 2.3 Conformance of partial frames

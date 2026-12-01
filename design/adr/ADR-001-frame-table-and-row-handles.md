@@ -30,7 +30,7 @@ The element table has these columns, in this order:
 |---|---|---|
 | `row` | unsigned 32-bit integer | The row's handle. Equal to the row's position in the table (0-based), so it is implicit in an in-memory table and explicit when serialized. |
 | `id` | string or null | The identifier the author wrote, or null for an anonymous element. |
-| `class` | enum: `node`, `annotation`, `relationship`, `path`, `sub-graph` | Fixed when the row is created, immutable afterward. |
+| `class` | enum: `node`, `annotation`, `relationship`, `path`, `sub-graph`, `document` | Fixed when the row is created, immutable afterward. Derived from the members, except for `document`. |
 | `labels` | list of string | Labels in source order. Whether `:` or `::` introduced a label is not recorded here. |
 | `props` | `gram-value` map, or empty | The subject's record. Keys are unique; a record with a repeated key produces no row. Entries iterate in key order, as for every `gram-value` map; the order the author wrote them in is recorded in the provenance table. |
 | `members` | list of `row` | Member rows in order. Empty for `node`. |
@@ -41,6 +41,7 @@ The element table has these columns, in this order:
 
 Handles are dense, start at 0, and are never reused or skipped. Rows are numbered in this order:
 
+0. The document row (2.5) is row 0.
 1. Rows for elements defined in the text, ordered by the byte offset where the element's text starts. When elements start at the same offset, a path comes first, then a relationship, then a node: a path precedes its first relationship, and a relationship precedes the source node written at its start.
 2. Then the implicit rows: the unlabeled `node` rows created for references that no definition resolves, in order of first reference.
 
@@ -61,11 +62,12 @@ A table is well-formed when all of these hold. A check for them is part of `gram
 1. Every non-null `id` is unique across the table.
 2. Every member handle is smaller than the table's row count.
 3. No row is reachable from itself through `members`.
-4. Each row's `class` equals the class that ADR-002 derives from its member count and its members' classes.
+4. Each row other than the document row has a `class` equal to the class that ADR-002 derives from its member count and its members' classes.
+5. Row 0 exists, has the class `document`, and has no members. No other row has the class `document`.
 
-### 2.5 The header record
+### 2.5 The document row
 
-The leading metadata record `{...}` of a document is not a row and has no column here. Its representation depends on the spike called for in the parent RFC and is left to a later ADR.
+Every table starts with the document row. Its `id` is null, its `labels` are empty, its `props` are the leading header record, and its `members` are empty: it contains every other row implicitly, so the table does not record which elements were written as top-level statements. That is spelling and belongs in provenance. A document with no header has an empty record, and an empty document is a table of one row.
 
 ## 3. Alternatives Considered
 
@@ -87,9 +89,9 @@ The leading metadata record `{...}` of a document is not a row and has no column
 - The 32-bit handle caps a document at about four billion elements, far beyond a single text file.
 - Implicit rows trail the defined ones, so inserting a forward reference changes only the tail of the table.
 - Handle order is a rule every Layer 3 parser must implement. If that proves too costly, relaxing it to comparison up to renaming is a compatible change to the conformance format and does not change the table.
-- The header record remains unresolved; see RFC-001 question 7.1.
+- Every frame has at least one row, and consumers that filter rows by class skip row 0, which is `document`. Every other handle is one higher than it would be without it.
 
 ## 5. Related
 
-- RFCs: RFC-001 (resolves the table-layout part of question 7.4).
+- RFCs: RFC-001 (resolves the table-layout part of question 7.4, and question 7.1).
 - ADR-002 (class derivation and resolution), ADR-004 (provenance table, keyed by `row`), ADR-005 (comparison of tables in conformance).

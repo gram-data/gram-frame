@@ -1,6 +1,6 @@
 [r1:R | a, b]
 (a:A)
 (b:B)
-[anon-3 | r1, r2]
+[anon-4 | r1, r2]
 [r2:S | b, c]
 (c:C)

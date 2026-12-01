@@ -213,6 +213,19 @@ impl<'s> Doc<'s> {
     // ---- step 1: collect --------------------------------------------------------------------
 
     fn collect(&mut self, root: Node<'_>) {
+        // The document is a pattern whose record is the header. It is always row 0, and it never has members.
+        let header = root.child_by_field_name("root").filter(|r| !bad(*r));
+        let (props, raw_props, _) = match header {
+            Some(record) => {
+                let items = self.record_items(record);
+                self.props_lenient(items)
+            }
+            None => (Map::default(), Vec::new(), true),
+        };
+        let doc = Subject { raw_props, ..Subject::anonymous(Some(props)) };
+        let d = self.new_def(doc, 0..self.src.len(), RANK_CONTAINER, None, Spelling::Document);
+        debug_assert_eq!(d, 0);
+
         let mut c = root.walk();
         for child in root.named_children(&mut c) {
             if bad(child) {
@@ -276,24 +289,38 @@ impl<'s> Doc<'s> {
         let mut items = Vec::new();
         let record = n.child_by_field_name("record");
         if let Some(r) = record {
-            let mut c = r.walk();
-            for p in r.named_children(&mut c) {
-                if p.kind() != "record_property" {
-                    continue;
-                }
-                if let (Some(k), Some(v)) = (p.child_by_field_name("key"), p.child_by_field_name("value")) {
-                    items.push(Item { key: key_name(self.src, k), key_span: k.byte_range(), value: v, span: p.byte_range() });
-                }
-            }
+            items.extend(self.record_items(r));
         }
         items.extend(extra);
         let (props, raw_props) = self.props(items);
         Subject { id, labels, props, id_span: id_node.map(|i| i.byte_range()), label_seps, label_spans, raw_props, has_record: record.is_some() }
     }
 
+    /// The entries of a record node.
+    fn record_items<'a>(&self, record: Node<'a>) -> Vec<Item<'a>> {
+        let mut items = Vec::new();
+        let mut c = record.walk();
+        for p in record.named_children(&mut c) {
+            if p.kind() != "record_property" {
+                continue;
+            }
+            if let (Some(k), Some(v)) = (p.child_by_field_name("key"), p.child_by_field_name("value")) {
+                items.push(Item { key: key_name(self.src, k), key_span: k.byte_range(), value: v, span: p.byte_range() });
+            }
+        }
+        items
+    }
+
     /// Build a record, reporting repeated keys and rejected values. The record is `None` when the subject is
     /// invalid. The raw properties are the survivors' syntax facts, in source order.
     fn props(&mut self, items: Vec<Item<'_>>) -> (Option<Map>, Vec<RawProp>) {
+        let (map, raw, valid) = self.props_lenient(items);
+        (valid.then_some(map), raw)
+    }
+
+    /// Like `props`, but always returns the entries that were valid: the first of a repeated key, and every
+    /// value that `gram-value` accepted. The flag says whether every entry was valid.
+    fn props_lenient(&mut self, items: Vec<Item<'_>>) -> (Map, Vec<RawProp>, bool) {
         let mut seen = HashSet::new();
         let mut entries: Vec<(String, Value)> = Vec::new();
         let mut raw = Vec::new();
@@ -320,12 +347,9 @@ impl<'s> Doc<'s> {
                 }
             }
         }
-        if !valid {
-            return (None, raw);
-        }
         match Value::map(entries) {
-            Ok(Value::Map(m)) => (Some(m), raw),
-            _ => (None, raw),
+            Ok(Value::Map(m)) => (m, raw, valid),
+            _ => (Map::default(), raw, false),
         }
     }
 
@@ -514,7 +538,7 @@ impl<'s> Doc<'s> {
 
         // Definition order: by start offset, then rank, then creation order.
         let mut order: Vec<usize> = (0..n).collect();
-        order.sort_by_key(|&d| (self.defs[d].span.start, self.defs[d].rank, d));
+        order.sort_by_key(|&d| (d != 0, self.defs[d].span.start, self.defs[d].rank, d));
 
         // Step 2: keep the first definition of each identifier; drop duplicates and invalid subjects.
         let mut alive = vec![true; n];
@@ -709,6 +733,10 @@ impl<'s> Doc<'s> {
         let mut ends: Vec<[usize; 2]> = vec![[0, 0]; n];
         for &d in &post {
             if !alive[d] {
+                continue;
+            }
+            if d == 0 {
+                class[0] = Some(Class::Document);
                 continue;
             }
             let mut shapes: Vec<Shape<usize>> = Vec::new();

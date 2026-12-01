@@ -3,7 +3,7 @@
 //! A case is a directory `conformance/<topic>/<case-id>/` holding `input.gram`, `frame.gram`,
 //! `diagnostics.gram` and `case.gram`. The expected frame and diagnostics are gram, read here with this
 //! crate's own `lower` (so the loader shares the class rules with the producer under test); the input is
-//! given to `lower` byte for byte.
+//! given to `lower` byte for byte. An expected frame's own header record is the document row's record.
 
 use gram_frame::{lower, Row};
 use gram_value::Value;
@@ -38,8 +38,13 @@ struct Case {
     diagnostics: Vec<Diag>,
 }
 
-/// The nodes of a gram file that must itself lower without diagnostics.
+/// The elements of a gram file that must itself lower without diagnostics, without the document row.
 fn read_nodes(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
+    read_rows(path, problems).into_iter().skip(1).collect()
+}
+
+/// Every row of a gram file that must itself lower without diagnostics, the document row first.
+fn read_rows(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
     let src = match fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
@@ -70,7 +75,7 @@ fn valid_id(id: &str) -> bool {
 /// The expected frame: one top-level pattern per row, in row order, with `anon-<row>` naming anonymous rows.
 fn read_frame(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
     let src = fs::read_to_string(path).unwrap_or_default();
-    let mut rows = read_nodes(path, problems);
+    let mut rows = read_rows(path, problems);
 
     let mut parser = tree_sitter::Parser::new();
     parser.set_language(&tree_sitter_gram::LANGUAGE.into()).unwrap();
@@ -81,11 +86,12 @@ fn read_frame(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
         .named_children(&mut c)
         .filter(|n| matches!(n.kind(), "node_pattern" | "subject_pattern" | "relationship_pattern" | "annotated_pattern"))
         .count();
-    if top != rows.len() {
+    // Row 0 is the document, whose record is the file's own header; the patterns are rows 1 onward.
+    if top + 1 != rows.len() {
         problems.push(format!(
-            "{}: {top} top-level patterns produce {} rows; an expected frame holds one flat pattern per row",
+            "{}: {top} top-level patterns produce {} rows besides the document; an expected frame holds one flat pattern per row",
             path.display(),
-            rows.len()
+            rows.len().saturating_sub(1)
         ));
     }
 
