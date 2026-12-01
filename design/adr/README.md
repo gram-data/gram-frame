@@ -59,5 +59,5 @@ front-matter, no matching body section:
 | [ADR-001](ADR-001-frame-table-and-row-handles.md) | Frame Table Columns and Row Handles | accepted | RFC-001 |
 | [ADR-002](ADR-002-resolution-and-lowering-algorithm.md) | Two-Pass Resolution and Lowering Algorithm | accepted | RFC-001 |
 | [ADR-003](ADR-003-diagnostics-and-partial-frames.md) | Diagnostic Shape, Codes, and Partial-Frame Conformance | accepted | RFC-001 |
-| [ADR-004](ADR-004-provenance-table.md) | Provenance Table for Syntax-Level Facts | proposed | RFC-001 |
+| [ADR-004](ADR-004-provenance-table.md) | Provenance Table for Syntax-Level Facts | accepted | RFC-001 |
 | [ADR-005](ADR-005-conformance-case-format.md) | Conformance Case Format for Frames | accepted | RFC-001 |

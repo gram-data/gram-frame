@@ -1,7 +1,7 @@
 ---
 id: ADR-004
 title: Provenance Table for Syntax-Level Facts
-status: proposed
+status: accepted
 rfcs: [RFC-001]
 created: 2026-12-01
 ---
