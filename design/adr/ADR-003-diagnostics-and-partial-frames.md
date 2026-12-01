@@ -29,8 +29,11 @@ A diagnostic has these fields:
 | `span` | pair of byte offsets, half-open | The text the diagnostic points at, in the original document, as UTF-8 byte offsets. |
 | `line`, `column` | positive integers | Derived from `span.start`: line from 1, column from 1 counted in UTF-8 bytes from the line start. Derived, not independent. |
 | `message` | string | For people. Not compared in conformance. |
+| `help` | string | For people: what the author can do about it, in a sentence or two. Every diagnostic has one, and it is never empty. It may point at related text in words, such as the line of the first definition. Not compared in conformance. |
 
 Diagnostics are ordered by `span.start`, then by `code`. Each condition is reported once, at the element that causes it.
+
+The `message` says what is wrong and the `help` says how to fix it; a message that also holds the fix is split in two. A help names the identifier or key concerned, so a reader can act on it without the span. A Layer 3 parser that reports diagnostics supplies a help as well, but its wording is its own.
 
 ### 2.2 Code catalog
 
@@ -79,6 +82,7 @@ A consumer profile that rejects more than the universal rules (for example, no m
 ## 4. Consequences
 
 - A strict consumer treats any `error` as failure and may treat `warning` as failure too; the choice is the consumer's profile, not the frame's.
+- Every diagnostic carries a remediation, so an editor, a linter and a person reading the command line all see a next step. The wording of `message` and `help` can change between releases, since neither is compared.
 - Layer 3 parsers get a cheap conformance target for invalid input (one diagnostic) and a full target for valid input.
 - The catalog covers the rules in RFC-001 and the cycle rule of ADR-002. Further syntactic checks in the `tree-sitter-gram` lint (`gram lint --strict`) are not mapped here.
 - Closes RFC-001 question 7.3 for the first version; a later requirement to reproduce partial frames is a tightening that existing conforming parsers would fail.
