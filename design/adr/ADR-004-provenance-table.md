@@ -25,13 +25,13 @@ The table has one record per element row, joined on `row` (ADR-001):
 | Column | Type | Meaning |
 |---|---|---|
 | `row` | row handle | The element this record describes. |
-| `span` | byte range | The element's text. |
+| `span` | byte range | The element's text. For a hop of an arrow chain, from the hop's left node through its right node. For an implicit row, the first reference to it. |
 | `spelling` | enum | How the element was written: `node`, `arrow`, `bracket`, `path`, `annotation-shorthand`, `bare-reference`. |
 | `id_span` | byte range or null | The identifier's text. |
-| `arrow` | record or null | For relationships written in arrow form: `family`, from the arrow's body character: `single` (`-`), `double` (`=`), or `squiggle` (`~`); and `direction`: `forward`, `backward`, `both`, or `none` (undirected). These follow the four arrow node kinds in the grammar (`undirected_arrow`, `left_arrow`, `right_arrow`, `bidirectional_arrow`). |
+| `arrow` | record or null | For relationships written in arrow form: `family`, from the arrow's body character: `single` (`-`), `double` (`=`), or `squiggle` (`~`); and `direction`: `forward`, `backward`, `both`, or `none` (undirected; `Direction::Undirected` in the Rust API). These follow the four arrow node kinds in the grammar (`undirected_arrow`, `left_arrow`, `right_arrow`, `bidirectional_arrow`). |
 | `label_seps` | list of `:` or `::` | One per entry of the row's `labels`. |
 | `label_spans` | list of byte range | One per label. |
-| `doc_comment` | byte range or null | The doc comment attached to the element. |
+| `doc_comment` | byte range or null | The doc comment (`/** ... */`) written immediately before the element, with nothing between; a plain `//` comment between them breaks the attachment. A comment before a chain belongs to its first row (the path row, or the only relationship). |
 
 ### 2.2 Property provenance
 
@@ -65,7 +65,7 @@ A profile that checks spelling (arrow family, `:` versus `::`) must run on Layer
 
 ## 4. Consequences
 
-- Layer 2 emits more data than Layer 3, and callers who want only the frame can skip building provenance.
+- Layer 2 emits more data than Layer 3. The Rust `lower` always builds provenance, which costs little because every fact is read while the syntax tree is walked; callers who want only the frame ignore it.
 - The enum values for `arrow` mirror the grammar's arrow forms, so a grammar change to the arrow set changes this table and needs an amendment.
 - No conformance cases cover provenance in the first corpus version. Layer 2's own unit tests carry that burden until a later ADR adds a case kind.
 - The header record is not covered; see RFC-001 question 7.1.

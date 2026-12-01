@@ -1,0 +1,261 @@
+//! Tests for ADR-004: the provenance of each row.
+
+use gram_frame::{lower, ArrowFamily, Direction, LabelSep, Spelling};
+use std::ops::Range;
+
+/// The byte range of the first occurrence of `needle` at or after `from`.
+fn find(src: &str, needle: &str, from: usize) -> Range<usize> {
+    let start = from + src[from..].find(needle).unwrap_or_else(|| panic!("{needle:?} not in {src:?}"));
+    start..start + needle.len()
+}
+
+fn text<'a>(src: &'a str, r: &Range<usize>) -> &'a str {
+    &src[r.clone()]
+}
+
+#[test]
+fn one_record_per_row_aligned_with_the_frame() {
+    for src in [
+        "",
+        "(a:A)-[r:R]->(b:B)<-[s:S]-(c:C)",
+        "(a)-[:R]->(b)\n[g | a, b]",
+        "@k(1) (a)",
+        "(a:N)\n(a:M)\n[p | missing]\n[x | x]",
+    ] {
+        let out = lower(src);
+        assert_eq!(out.provenance.rows().len(), out.frame.rows().len(), "{src:?}");
+        for p in out.provenance.props() {
+            assert!((p.row as usize) < out.frame.rows().len());
+        }
+    }
+}
+
+#[test]
+fn spans_and_spellings_of_a_relationship() {
+    let src = "(a:A)-[r:R]->(b:B)";
+    let out = lower(src);
+    let p = out.provenance.rows();
+    assert_eq!((p[0].spelling, text(src, &p[0].span)), (Spelling::Arrow, src));
+    assert_eq!(text(src, p[0].id_span.as_ref().unwrap()), "r");
+    assert_eq!((p[1].spelling, text(src, &p[1].span)), (Spelling::Node, "(a:A)"));
+    assert_eq!(text(src, p[1].id_span.as_ref().unwrap()), "a");
+    assert_eq!((p[2].spelling, text(src, &p[2].span)), (Spelling::Node, "(b:B)"));
+}
+
+#[test]
+fn anonymous_rows_have_no_id_span() {
+    let out = lower("()-[:R]->()");
+    assert!(out.provenance.rows().iter().all(|p| p.id_span.is_none()));
+}
+
+#[test]
+fn spans_of_a_multi_hop_path() {
+    let src = "(a:A)-[r1:R]->(b:B)<-[r2:S]-(c:C)";
+    let out = lower(src);
+    let p = out.provenance.rows();
+    // path, r1, a, r2, b, c
+    assert_eq!((p[0].spelling, text(src, &p[0].span)), (Spelling::Path, src));
+    assert_eq!((p[1].spelling, text(src, &p[1].span)), (Spelling::Arrow, "(a:A)-[r1:R]->(b:B)"));
+    assert_eq!((p[3].spelling, text(src, &p[3].span)), (Spelling::Arrow, "(b:B)<-[r2:S]-(c:C)"));
+    assert_eq!(p[0].arrow, None);
+}
+
+#[test]
+fn arrow_family_and_direction() {
+    use ArrowFamily::*;
+    use Direction::*;
+    for (arrow, family, direction) in [
+        ("--", Single, Undirected),
+        ("-->", Single, Forward),
+        ("<--", Single, Backward),
+        ("<-->", Single, Both),
+        ("-[r:R]-", Single, Undirected),
+        ("-[r:R]->", Single, Forward),
+        ("<-[r:R]-", Single, Backward),
+        ("<-[r:R]->", Single, Both),
+        ("==", Double, Undirected),
+        ("==>", Double, Forward),
+        ("<==", Double, Backward),
+        ("<==>", Double, Both),
+        ("=[r:R]=>", Double, Forward),
+        ("~~", Squiggle, Undirected),
+        ("~~>", Squiggle, Forward),
+        ("<~~", Squiggle, Backward),
+        ("<~~>", Squiggle, Both),
+        ("~[r:R]~>", Squiggle, Forward),
+    ] {
+        let src = format!("(a:A){arrow}(b:B)");
+        let out = lower(&src);
+        assert!(out.diagnostics.is_empty(), "{src}: {:?}", out.diagnostics);
+        let a = out.provenance.rows()[0].arrow.unwrap_or_else(|| panic!("{src}: no arrow"));
+        assert_eq!((a.family, a.direction), (family, direction), "{src}");
+    }
+}
+
+#[test]
+fn only_arrow_rows_have_an_arrow() {
+    let out = lower("(a:A)\n(b:B)\n[r | a, b]\n@k(1) (a)");
+    assert!(out.provenance.rows().iter().all(|p| p.arrow.is_none()));
+}
+
+#[test]
+fn label_separators_and_spans() {
+    let src = "(a:A:B::C)";
+    let out = lower(src);
+    let p = &out.provenance.rows()[0];
+    assert_eq!(p.label_seps, [LabelSep::Single, LabelSep::Single, LabelSep::Double]);
+    let spans: Vec<&str> = p.label_spans.iter().map(|s| text(src, s)).collect();
+    assert_eq!(spans, ["A", "B", "C"]);
+}
+
+#[test]
+fn labels_on_arrows_and_brackets() {
+    let src = "(a:N)-[r::R]->(b:N)\n[g::G:H]";
+    let out = lower(src);
+    let rel = &out.provenance.rows()[0];
+    assert_eq!(rel.label_seps, [LabelSep::Double]);
+    assert_eq!(text(src, &rel.label_spans[0]), "R");
+    let g = out.frame.handle_of("g").unwrap();
+    assert_eq!(out.provenance.row(g).unwrap().label_seps, [LabelSep::Double, LabelSep::Single]);
+}
+
+#[test]
+fn property_provenance_keeps_source_order_and_node_kinds() {
+    let src = r#"(a {z: 1, a: 010, m: "x", h: 0x1F})"#;
+    let out = lower(src);
+    let props = out.provenance.props_of(0);
+    let keys: Vec<&str> = props.iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(keys, ["z", "a", "m", "h"]);
+    let kinds: Vec<&str> = props.iter().map(|p| p.value_node_kind.as_str()).collect();
+    assert_eq!(kinds, ["integer", "octal", "string_literal", "hexadecimal"]);
+    assert_eq!(text(src, &props[1].key_span), "a");
+    assert_eq!(text(src, &props[1].value_span), "010");
+    assert_eq!(text(src, &props[2].value_span), r#""x""#);
+    // The frame's record has no order of its own, but the value is the same whatever the spelling.
+    let row = &out.frame.rows()[0];
+    assert_eq!(row.props.get("a"), Some(&gram_value::Value::integer(8)));
+}
+
+#[test]
+fn quoted_keys_span_their_backticks() {
+    let src = "(a {`odd key`: 1})";
+    let out = lower(src);
+    let p = &out.provenance.props_of(0)[0];
+    assert_eq!(p.key, "odd key");
+    assert_eq!(text(src, &p.key_span), "`odd key`");
+}
+
+#[test]
+fn props_are_recorded_for_the_right_row() {
+    let src = "(a {k: 1})\n(b:B)\n(c {x: 2, y: 3})";
+    let out = lower(src);
+    assert_eq!(out.provenance.props_of(0).len(), 1);
+    assert_eq!(out.provenance.props_of(1).len(), 0);
+    assert_eq!(out.provenance.props_of(2).len(), 2);
+    assert_eq!(out.provenance.props().len(), 3);
+    assert!(out.provenance.props().windows(2).all(|w| w[0].row <= w[1].row));
+}
+
+#[test]
+fn only_top_level_property_values_are_recorded() {
+    let out = lower("(a {m: {x: 1, y: 2}, arr: [1, 2]})");
+    let keys: Vec<&str> = out.provenance.props_of(0).iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(keys, ["m", "arr"]);
+}
+
+#[test]
+fn annotation_provenance() {
+    let src = "@@n:Note @a(1) @b(0x1F) (x:N)";
+    let out = lower(src);
+    let p = &out.provenance.rows()[0];
+    assert_eq!(p.spelling, Spelling::AnnotationShorthand);
+    assert_eq!(text(src, &p.span), src);
+    assert_eq!(text(src, p.id_span.as_ref().unwrap()), "n");
+    let kinds: Vec<&str> = out.provenance.props_of(0).iter().map(|p| p.value_node_kind.as_str()).collect();
+    assert_eq!(kinds, ["integer", "hexadecimal"]);
+    assert_eq!(text(src, &out.provenance.props_of(0)[0].key_span), "a");
+}
+
+#[test]
+fn bracket_spelling_and_span() {
+    let src = "[g:G | (a:N)]";
+    let out = lower(src);
+    let p = &out.provenance.rows()[0];
+    assert_eq!((p.spelling, text(src, &p.span)), (Spelling::Bracket, src));
+}
+
+#[test]
+fn implicit_rows_record_their_first_reference() {
+    let src = "(a:A)-[:R]->(b)\n(a)-[:R]->(b)";
+    let out = lower(src);
+    let b = out.frame.handle_of("b").unwrap();
+    let p = out.provenance.row(b).unwrap();
+    assert_eq!(p.spelling, Spelling::BareReference);
+    assert_eq!(p.span, find(src, "(b)", 0));
+    assert_eq!(text(src, p.id_span.as_ref().unwrap()), "b");
+}
+
+#[test]
+fn quoted_identifier_span_covers_the_backticks() {
+    let src = "(`a b`:N)";
+    let out = lower(src);
+    let p = &out.provenance.rows()[0];
+    assert_eq!(text(src, p.id_span.as_ref().unwrap()), "`a b`");
+}
+
+#[test]
+fn dropped_elements_have_no_provenance() {
+    let src = "(a:X)\n(a:Y)\n(b:Z)";
+    let out = lower(src);
+    assert_eq!(out.provenance.rows().len(), 2);
+    assert_eq!(text(src, &out.provenance.rows()[1].span), "(b:Z)");
+}
+
+#[test]
+fn doc_comment_attaches_when_nothing_is_between() {
+    let src = "/** about a */\n(a:N)\n// a plain comment\n(b:N)\n/** about c */\n// a plain comment\n(c:N)\n/** about d */\n(d:N)";
+    let out = lower(src);
+    let doc = |id: &str| {
+        let h = out.frame.handle_of(id).unwrap();
+        out.provenance.row(h).unwrap().doc_comment.clone().map(|r| text(src, &r).to_string())
+    };
+    assert_eq!(doc("a").as_deref(), Some("/** about a */"));
+    assert_eq!(doc("b"), None);
+    assert_eq!(doc("c"), None, "a plain comment between breaks the attachment");
+    assert_eq!(doc("d").as_deref(), Some("/** about d */"));
+}
+
+#[test]
+fn doc_comment_before_a_chain_belongs_to_its_first_row() {
+    let src = "/** walk */\n(a:A)-[r1:R]->(b:B)-[r2:S]->(c:C)\n/** hop */\n(x:X)-[r3:T]->(y:Y)";
+    let out = lower(src);
+    let path = &out.provenance.rows()[0];
+    assert_eq!(path.spelling, Spelling::Path);
+    assert_eq!(text(src, path.doc_comment.as_ref().unwrap()), "/** walk */");
+    let r3 = out.frame.handle_of("r3").unwrap();
+    assert_eq!(text(src, out.provenance.row(r3).unwrap().doc_comment.as_ref().unwrap()), "/** hop */");
+    // Other rows of the chain have none.
+    let r1 = out.frame.handle_of("r1").unwrap();
+    assert_eq!(out.provenance.row(r1).unwrap().doc_comment, None);
+}
+
+#[test]
+fn doc_comment_before_an_annotation_and_a_member() {
+    let src = "/** note */\n@k(1) (a:N)\n[g | /** first */ (b:N), /** second */ (c:N)]";
+    let out = lower(src);
+    let note = &out.provenance.rows()[0];
+    assert_eq!(text(src, note.doc_comment.as_ref().unwrap()), "/** note */");
+    let b = out.frame.handle_of("b").unwrap();
+    let c = out.frame.handle_of("c").unwrap();
+    assert_eq!(text(src, out.provenance.row(b).unwrap().doc_comment.as_ref().unwrap()), "/** first */");
+    assert_eq!(text(src, out.provenance.row(c).unwrap().doc_comment.as_ref().unwrap()), "/** second */");
+}
+
+#[test]
+fn provenance_spans_stay_inside_the_document() {
+    let src = "(a:A {k: 1})-[r:R]->(b)\n@x(1) (a)\n[g | r]";
+    let out = lower(src);
+    for p in out.provenance.rows() {
+        assert!(p.span.end <= src.len() && p.span.start <= p.span.end);
+    }
+}

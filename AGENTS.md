@@ -15,7 +15,7 @@ It began with the kickoff note [design/notes/2026-11-16-layers-and-the-frame.md]
 - **Syntactic authority:** `tree-sitter-gram` (`grammar.js` and its corpus) is the practical authority for syntax; `gram-frame` does not fork or replace the grammar.
 - **Values:** delegated to `gram-value`.
 - **Profiles / strict subsets:** Layer 2 defines universal gram semantics; consumers like `relate-gram` define or select stricter subsets/profiles as policy on top of the frame.
-- **Status:** Layer 2 core implemented in Rust (`src/`): the frame table, lowering, and diagnostics of ADR-001 to ADR-003. The conformance corpus (`conformance/`, run by `tests/conformance.rs`) covers ADR-001 to ADR-003 for the Layer 2 producer; provenance (ADR-004) and the header record are not implemented.
+- **Status:** Layer 2 core implemented in Rust (`src/`): the frame table, lowering, and diagnostics of ADR-001 to ADR-003. The conformance corpus (`conformance/`, run by `tests/conformance.rs`) covers ADR-001 to ADR-003 for the Layer 2 producer; provenance (ADR-004) is implemented as `Lowering::provenance`. The header record is not implemented.
 
 ## Reference repos (local, read-mostly)
 

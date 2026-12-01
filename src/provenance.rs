@@ -1,0 +1,158 @@
+//! Provenance: syntax-level facts about each row (ADR-004).
+//!
+//! The frame holds what the document means. Provenance holds how it was written: where each element's text
+//! is, which arrow family and direction a relationship used, whether a label followed `:` or `::`, and which
+//! syntax-tree node each property value came from. It is produced by this crate only, never by a direct-to-frame
+//! parser, and conformance cases do not compare it.
+
+use crate::frame::Handle;
+use std::fmt;
+use std::ops::Range;
+
+/// How an element was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Spelling {
+    /// A node pattern `(...)`.
+    Node,
+    /// An arrow-form relationship, one hop of a chain.
+    Arrow,
+    /// A bracket pattern `[... | ...]`.
+    Bracket,
+    /// The path row of a chain of two or more hops.
+    Path,
+    /// An annotation written with `@k(v)` or `@@id`.
+    AnnotationShorthand,
+    /// An implicit node created for a reference that no definition resolves.
+    BareReference,
+}
+
+impl Spelling {
+    /// The spelling as written in the specification.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Spelling::Node => "node",
+            Spelling::Arrow => "arrow",
+            Spelling::Bracket => "bracket",
+            Spelling::Path => "path",
+            Spelling::AnnotationShorthand => "annotation-shorthand",
+            Spelling::BareReference => "bare-reference",
+        }
+    }
+}
+
+impl fmt::Display for Spelling {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// The body character of an arrow: `-`, `=` or `~`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ArrowFamily {
+    /// `-`, as in `-->`, `--` and `<-->`.
+    Single,
+    /// `=`, as in `==>`.
+    Double,
+    /// `~`, as in `~~>`.
+    Squiggle,
+}
+
+/// Which way an arrow points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Direction {
+    /// `->`: from the left node to the right.
+    Forward,
+    /// `<-`: from the right node to the left.
+    Backward,
+    /// `<->`: both ways.
+    Both,
+    /// No head: `--`.
+    Undirected,
+}
+
+/// The arrow of a relationship written in arrow form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Arrow {
+    /// The body character.
+    pub family: ArrowFamily,
+    /// The direction.
+    pub direction: Direction,
+}
+
+/// The separator written before a label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LabelSep {
+    /// `:`
+    Single,
+    /// `::`
+    Double,
+}
+
+/// The syntax facts of one row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowProvenance {
+    /// The element's text, as UTF-8 byte offsets. For an implicit row, the first reference to it. For a hop of a
+    /// chain, from the hop's left node to its right node.
+    pub span: Range<usize>,
+    /// How the element was written.
+    pub spelling: Spelling,
+    /// The identifier's text, when the row has one.
+    pub id_span: Option<Range<usize>>,
+    /// The arrow, for a relationship written in arrow form.
+    pub arrow: Option<Arrow>,
+    /// The separator before each label, parallel to the row's `labels`.
+    pub label_seps: Vec<LabelSep>,
+    /// The text of each label, parallel to the row's `labels`.
+    pub label_spans: Vec<Range<usize>>,
+    /// The doc comment (`/** ... */`) written immediately before the element, with nothing between.
+    pub doc_comment: Option<Range<usize>>,
+}
+
+/// The syntax facts of one top-level property of a row.
+///
+/// Values nested in arrays and maps have no record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PropProvenance {
+    /// The row the property belongs to.
+    pub row: Handle,
+    /// The property key.
+    pub key: String,
+    /// The text of the key.
+    pub key_span: Range<usize>,
+    /// The text of the value.
+    pub value_span: Range<usize>,
+    /// The `tree-sitter-gram` node kind the value was lowered from, such as `octal` or `string_literal`.
+    pub value_node_kind: String,
+}
+
+/// Provenance of every row of a frame: one [`RowProvenance`] per row, indexed by handle, and the property
+/// records in row order, each row's in the order the author wrote them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Provenance {
+    pub(crate) rows: Vec<RowProvenance>,
+    pub(crate) props: Vec<PropProvenance>,
+}
+
+impl Provenance {
+    /// The records of every row, in handle order.
+    pub fn rows(&self) -> &[RowProvenance] {
+        &self.rows
+    }
+
+    /// The record of the row with a handle.
+    pub fn row(&self, handle: Handle) -> Option<&RowProvenance> {
+        self.rows.get(handle as usize)
+    }
+
+    /// Every property record, ordered by row and then by source position.
+    pub fn props(&self) -> &[PropProvenance] {
+        &self.props
+    }
+
+    /// The property records of one row, in the order the author wrote them.
+    pub fn props_of(&self, handle: Handle) -> &[PropProvenance] {
+        let start = self.props.partition_point(|p| p.row < handle);
+        let end = self.props.partition_point(|p| p.row <= handle);
+        &self.props[start..end]
+    }
+}

@@ -12,6 +12,7 @@
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::frame::{derive_class, Class, Frame, Row, Shape};
+use crate::provenance::{Arrow, ArrowFamily, Direction, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling};
 use crate::value::{key_name, lower_value, name_text, text};
 use gram_value::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -28,6 +29,8 @@ pub struct Lowering {
     pub frame: Frame,
     /// Diagnostics ordered by span start, then by code.
     pub diagnostics: Vec<Diagnostic>,
+    /// How each row was written. One record per row of `frame`.
+    pub provenance: Provenance,
 }
 
 /// Lower gram text to a frame and diagnostics.
@@ -70,6 +73,7 @@ enum Target {
 struct Ref {
     id: String,
     span: Range<usize>,
+    id_span: Range<usize>,
     /// The definitions this reference is a member of. A reference is resolved while any of them survives.
     owners: Vec<usize>,
 }
@@ -89,18 +93,77 @@ struct Def {
     /// The element this one is written inside, for dropping with a dropped duplicate.
     parent: Option<usize>,
     members: Vec<Member>,
+    prov: DefProv,
+}
+
+/// The syntax facts of a definition, carried through to the provenance table.
+struct DefProv {
+    spelling: Spelling,
+    id_span: Option<Range<usize>>,
+    arrow: Option<Arrow>,
+    label_seps: Vec<LabelSep>,
+    label_spans: Vec<Range<usize>>,
+    doc_comment: Option<Range<usize>>,
+    props: Vec<RawProp>,
+}
+
+struct RawProp {
+    key: String,
+    key_span: Range<usize>,
+    value_span: Range<usize>,
+    value_node_kind: String,
 }
 
 struct Subject {
     id: Option<String>,
     labels: Vec<String>,
+    /// `None` when the subject is invalid.
     props: Option<Map>,
+    id_span: Option<Range<usize>>,
+    label_seps: Vec<LabelSep>,
+    label_spans: Vec<Range<usize>>,
+    raw_props: Vec<RawProp>,
+}
+
+impl Subject {
+    /// A subject with no identifier, labels or properties.
+    fn anonymous(props: Option<Map>) -> Self {
+        Subject { id: None, labels: Vec::new(), props, id_span: None, label_seps: Vec::new(), label_spans: Vec::new(), raw_props: Vec::new() }
+    }
 }
 
 struct Item<'a> {
     key: String,
+    key_span: Range<usize>,
     value: Node<'a>,
     span: Range<usize>,
+}
+
+/// The doc comment written immediately before a syntax node, with nothing between.
+fn doc_before(n: Node<'_>) -> Option<Range<usize>> {
+    // A comment before the first member sits before the member list itself, not inside it.
+    let prev = n.prev_sibling().or_else(|| {
+        let parent = n.parent().filter(|p| p.kind() == "subject_pattern_elements")?;
+        parent.prev_sibling()
+    });
+    prev.filter(|p| p.kind() == "doc_comment").map(|p| p.byte_range())
+}
+
+/// Family and direction of an arrow node.
+fn arrow_of(src: &str, n: Node<'_>) -> Arrow {
+    let direction = match n.kind() {
+        "left_arrow" => Direction::Backward,
+        "right_arrow" => Direction::Forward,
+        "bidirectional_arrow" => Direction::Both,
+        _ => Direction::Undirected,
+    };
+    let body = text(src, n).trim_start_matches('<').chars().next();
+    let family = match body {
+        Some('=') => ArrowFamily::Double,
+        Some('~') => ArrowFamily::Squiggle,
+        _ => ArrowFamily::Single,
+    };
+    Arrow { family, direction }
 }
 
 struct Doc<'s> {
@@ -164,19 +227,39 @@ impl<'s> Doc<'s> {
         }
     }
 
-    fn new_def(&mut self, s: Subject, span: Range<usize>, rank: u8, parent: Option<usize>) -> usize {
-        self.defs.push(Def { id: s.id, labels: s.labels, props: s.props, span, rank, parent, members: Vec::new() });
+    fn new_def(&mut self, s: Subject, span: Range<usize>, rank: u8, parent: Option<usize>, spelling: Spelling) -> usize {
+        let prov = DefProv {
+            spelling,
+            id_span: s.id_span,
+            arrow: None,
+            label_seps: s.label_seps,
+            label_spans: s.label_spans,
+            doc_comment: None,
+            props: s.raw_props,
+        };
+        self.defs.push(Def { id: s.id, labels: s.labels, props: s.props, span, rank, parent, members: Vec::new(), prov });
         self.defs.len() - 1
     }
 
     fn subject<'a>(&mut self, n: Node<'a>, extra: Vec<Item<'a>>) -> Subject {
-        let id = n.child_by_field_name("identifier").map(|i| name_text(self.src, i));
+        let id_node = n.child_by_field_name("identifier");
+        let id = id_node.map(|i| name_text(self.src, i));
         let mut labels = Vec::new();
+        let mut label_seps = Vec::new();
+        let mut label_spans = Vec::new();
         if let Some(l) = n.child_by_field_name("labels") {
+            let mut sep = LabelSep::Single;
             let mut c = l.walk();
-            for k in l.named_children(&mut c) {
-                if matches!(k.kind(), "symbol" | "quoted_name") {
-                    labels.push(name_text(self.src, k));
+            for k in l.children(&mut c) {
+                match k.kind() {
+                    ":" => sep = LabelSep::Single,
+                    "::" => sep = LabelSep::Double,
+                    "symbol" | "quoted_name" => {
+                        labels.push(name_text(self.src, k));
+                        label_seps.push(sep);
+                        label_spans.push(k.byte_range());
+                    }
+                    _ => {}
                 }
             }
         }
@@ -188,19 +271,21 @@ impl<'s> Doc<'s> {
                     continue;
                 }
                 if let (Some(k), Some(v)) = (p.child_by_field_name("key"), p.child_by_field_name("value")) {
-                    items.push(Item { key: key_name(self.src, k), value: v, span: p.byte_range() });
+                    items.push(Item { key: key_name(self.src, k), key_span: k.byte_range(), value: v, span: p.byte_range() });
                 }
             }
         }
         items.extend(extra);
-        let props = self.props(items);
-        Subject { id, labels, props }
+        let (props, raw_props) = self.props(items);
+        Subject { id, labels, props, id_span: id_node.map(|i| i.byte_range()), label_seps, label_spans, raw_props }
     }
 
-    /// Build a record, reporting repeated keys and rejected values. `None` when the subject is invalid.
-    fn props(&mut self, items: Vec<Item<'_>>) -> Option<Map> {
+    /// Build a record, reporting repeated keys and rejected values. The record is `None` when the subject is
+    /// invalid. The raw properties are the survivors' syntax facts, in source order.
+    fn props(&mut self, items: Vec<Item<'_>>) -> (Option<Map>, Vec<RawProp>) {
         let mut seen = HashSet::new();
         let mut entries: Vec<(String, Value)> = Vec::new();
+        let mut raw = Vec::new();
         let mut valid = true;
         for item in items {
             if !seen.insert(item.key.clone()) {
@@ -209,7 +294,15 @@ impl<'s> Doc<'s> {
                 continue;
             }
             match lower_value(self.src, item.value) {
-                Ok(v) => entries.push((item.key, v)),
+                Ok(v) => {
+                    raw.push(RawProp {
+                        key: item.key.clone(),
+                        key_span: item.key_span,
+                        value_span: item.value.byte_range(),
+                        value_node_kind: item.value.kind().to_string(),
+                    });
+                    entries.push((item.key, v));
+                }
                 Err(msg) => {
                     self.report(Code::InvalidValue, item.value.byte_range(), msg);
                     valid = false;
@@ -217,11 +310,11 @@ impl<'s> Doc<'s> {
             }
         }
         if !valid {
-            return None;
+            return (None, raw);
         }
         match Value::map(entries) {
-            Ok(Value::Map(m)) => Some(m),
-            _ => None,
+            Ok(Value::Map(m)) => (Some(m), raw),
+            _ => (None, raw),
         }
     }
 
@@ -230,16 +323,20 @@ impl<'s> Doc<'s> {
         let s = self.subject(n, Vec::new());
         let only_id = s.id.is_some() && s.labels.is_empty() && s.props.as_ref().is_some_and(|p| p.is_empty());
         if !standalone && only_id {
-            self.node_refs.push(Ref { id: s.id.unwrap(), span: n.byte_range(), owners: parent.into_iter().collect() });
+            let id_span = s.id_span.clone().unwrap_or_else(|| n.byte_range());
+            self.node_refs.push(Ref { id: s.id.unwrap(), span: n.byte_range(), id_span, owners: parent.into_iter().collect() });
             return Member::NodeRef(self.node_refs.len() - 1);
         }
-        Member::Def(self.new_def(s, n.byte_range(), RANK_NODE, parent))
+        let d = self.new_def(s, n.byte_range(), RANK_NODE, parent, Spelling::Node);
+        self.defs[d].prov.doc_comment = doc_before(n);
+        Member::Def(d)
     }
 
     /// `[subject | members]`.
     fn bracket(&mut self, n: Node<'_>, parent: Option<usize>) -> usize {
         let s = self.subject(n, Vec::new());
-        let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, parent);
+        let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, parent, Spelling::Bracket);
+        self.defs[d].prov.doc_comment = doc_before(n);
         // The `elements` field is on both the `|` token and the list; take the list.
         let mut cursor = n.walk();
         let elements = n.named_children(&mut cursor).find(|e| e.kind() == "subject_pattern_elements");
@@ -257,7 +354,7 @@ impl<'s> Doc<'s> {
                 "relationship_pattern" => self.chain(e, Some(d)),
                 "pattern_reference" => {
                     let Some(id) = e.child_by_field_name("identifier") else { continue };
-                    self.bare_refs.push(Ref { id: name_text(self.src, id), span: e.byte_range(), owners: vec![d] });
+                    self.bare_refs.push(Ref { id: name_text(self.src, id), span: e.byte_range(), id_span: id.byte_range(), owners: vec![d] });
                     Member::BareRef(self.bare_refs.len() - 1)
                 }
                 _ => continue,
@@ -279,7 +376,12 @@ impl<'s> Doc<'s> {
                 "identified_annotation" => identified = Some(a),
                 "property_annotation" => {
                     if let (Some(k), Some(v)) = (a.child_by_field_name("key"), a.child_by_field_name("value")) {
-                        extra.push(Item { key: text(self.src, k).to_string(), value: v, span: a.byte_range() });
+                        extra.push(Item {
+                            key: text(self.src, k).to_string(),
+                            key_span: k.byte_range(),
+                            value: v,
+                            span: a.byte_range(),
+                        });
                     }
                 }
                 _ => {}
@@ -288,11 +390,12 @@ impl<'s> Doc<'s> {
         let s = match identified {
             Some(i) => self.subject(i, extra),
             None => {
-                let props = self.props(extra);
-                Subject { id: None, labels: Vec::new(), props }
+                let (props, raw_props) = self.props(extra);
+                Subject { raw_props, ..Subject::anonymous(props) }
             }
         };
-        let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, None);
+        let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, None, Spelling::AnnotationShorthand);
+        self.defs[d].prov.doc_comment = doc_before(n);
         let m = match target.kind() {
             "node_pattern" => self.node(target, Some(d), false),
             "subject_pattern" => Member::Def(self.bracket(target, Some(d))),
@@ -314,10 +417,11 @@ impl<'s> Doc<'s> {
                 (cur.child_by_field_name("left"), cur.child_by_field_name("kind"), cur.child_by_field_name("right"))
             else {
                 return Member::Def(self.new_def(
-                    Subject { id: None, labels: Vec::new(), props: None },
+                    Subject::anonymous(None),
                     n.byte_range(),
                     RANK_CONTAINER,
                     parent,
+                    Spelling::Arrow,
                 ));
             };
             hops.push((left, kind, cur));
@@ -328,20 +432,27 @@ impl<'s> Doc<'s> {
             }
         };
 
+        // Node j is the left node of hop j, and the right node of hop j-1.
+        let node_elems: Vec<Node<'_>> = hops.iter().map(|h| h.0).chain(std::iter::once(last)).collect();
+
         let path = (hops.len() > 1).then(|| {
-            let s = Subject { id: None, labels: Vec::new(), props: Some(Map::default()) };
-            self.new_def(s, n.byte_range(), RANK_PATH, parent)
+            let s = Subject::anonymous(Some(Map::default()));
+            self.new_def(s, n.byte_range(), RANK_PATH, parent, Spelling::Path)
         });
         let hop_parent = path.or(parent);
 
         let mut hop_defs = Vec::new();
-        for &(_, kind, hop) in &hops {
+        for (i, &(left, kind, _)) in hops.iter().enumerate() {
             let s = self.subject(kind, Vec::new());
-            hop_defs.push(self.new_def(s, hop.byte_range(), RANK_CONTAINER, hop_parent));
+            let span = left.start_byte()..node_elems[i + 1].end_byte();
+            let d = self.new_def(s, span, RANK_CONTAINER, hop_parent, Spelling::Arrow);
+            self.defs[d].prov.arrow = Some(arrow_of(self.src, kind));
+            hop_defs.push(d);
         }
+        // A doc comment before the chain belongs to its first row.
+        let head = path.unwrap_or(hop_defs[0]);
+        self.defs[head].prov.doc_comment = doc_before(n);
 
-        // Node j is the left node of hop j, and the right node of hop j-1.
-        let node_elems: Vec<Node<'_>> = hops.iter().map(|h| h.0).chain(std::iter::once(last)).collect();
         let mut node_members = Vec::new();
         for (j, &ne) in node_elems.iter().enumerate() {
             let owner = hop_defs[j.saturating_sub(1)];
@@ -417,6 +528,7 @@ impl<'s> Doc<'s> {
         // Step 3: resolve references. Node references first, so that bare members can resolve to the
         // implicit nodes they create.
         let mut implicit: Vec<String> = Vec::new();
+        let mut implicit_at: Vec<(Range<usize>, Range<usize>)> = Vec::new();
         let mut implicit_ix: HashMap<String, usize> = HashMap::new();
         let mut node_target = vec![Target::None; self.node_refs.len()];
         let mut by_pos: Vec<usize> = (0..self.node_refs.len()).collect();
@@ -436,6 +548,8 @@ impl<'s> Doc<'s> {
             } else {
                 let span = self.node_refs[r].span.clone();
                 self.report(Code::UnresolvedReference, span, format!("{id:?} is not defined; an implicit node is created"));
+                let id_span = self.node_refs[r].id_span.clone();
+                implicit_at.push((self.node_refs[r].span.clone(), id_span));
                 implicit.push(id.clone());
                 implicit_ix.insert(id, implicit.len() - 1);
                 Target::Implicit(implicit.len() - 1)
@@ -563,11 +677,43 @@ impl<'s> Doc<'s> {
             Target::None => unreachable!("a surviving row has no unresolved member"),
         };
         let mut rows = Vec::new();
+        let mut prov = Provenance::default();
         for &d in &order {
             if !alive[d] {
                 continue;
             }
             let def = &mut self.defs[d];
+            let row = rows.len() as u32;
+            let p = std::mem::replace(
+                &mut def.prov,
+                DefProv {
+                    spelling: Spelling::Node,
+                    id_span: None,
+                    arrow: None,
+                    label_seps: Vec::new(),
+                    label_spans: Vec::new(),
+                    doc_comment: None,
+                    props: Vec::new(),
+                },
+            );
+            for rp in p.props {
+                prov.props.push(PropProvenance {
+                    row,
+                    key: rp.key,
+                    key_span: rp.key_span,
+                    value_span: rp.value_span,
+                    value_node_kind: rp.value_node_kind,
+                });
+            }
+            prov.rows.push(RowProvenance {
+                span: def.span.clone(),
+                spelling: p.spelling,
+                id_span: p.id_span,
+                arrow: p.arrow,
+                label_seps: p.label_seps,
+                label_spans: p.label_spans,
+                doc_comment: p.doc_comment,
+            });
             rows.push(Row {
                 id: def.id.take(),
                 class: class[d].expect("a surviving row has a class"),
@@ -576,13 +722,22 @@ impl<'s> Doc<'s> {
                 members: mt[d].iter().map(|&t| target_handle(t)).collect(),
             });
         }
-        for id in implicit {
+        for (id, (span, id_span)) in implicit.into_iter().zip(implicit_at) {
+            prov.rows.push(RowProvenance {
+                span,
+                spelling: Spelling::BareReference,
+                id_span: Some(id_span),
+                arrow: None,
+                label_seps: Vec::new(),
+                label_spans: Vec::new(),
+                doc_comment: None,
+            });
             rows.push(Row { id: Some(id), class: Class::Node, labels: Vec::new(), props: Map::default(), members: Vec::new() });
         }
 
         let mut diagnostics = self.diags;
         diagnostics.sort_by(|a, b| (a.span.start, a.code.as_str()).cmp(&(b.span.start, b.code.as_str())));
-        Lowering { frame: Frame::from_rows(rows), diagnostics }
+        Lowering { frame: Frame::from_rows(rows), diagnostics, provenance: prov }
     }
 }
 
