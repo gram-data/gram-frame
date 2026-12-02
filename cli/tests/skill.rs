@@ -144,6 +144,10 @@ fn here_needs_an_agent_directory_unless_one_is_named() {
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert!(e.cwd.join(".claude/skills/gram-frame/SKILL.md").is_file());
 
+    let o = e.run(&["install", "--here", "--agent", "agents"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(e.cwd.join(".agents/skills/gram-frame/SKILL.md").is_file());
+
     let o = e.run(&["install", "--here", "--agent", "junie"]);
     assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("no known project-level skills directory"));
@@ -163,7 +167,7 @@ fn usage_errors_exit_two_and_no_agents_exits_one() {
     let o = e.run(&["list"]);
     assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("no supported agents detected"));
-    assert!(err(&o).contains("valid agents: claude-code, cursor,"));
+    assert!(err(&o).contains("valid agents: agents, claude-code, cursor,"));
 
     let o = e.run(&["list", "--agent", "nope"]);
     assert_eq!(o.status.code(), Some(2));

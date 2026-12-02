@@ -64,9 +64,10 @@ const fn a(
     Agent { name, detect, skills, project }
 }
 
-/// The agents `relate skill` handles, with the user-level paths it uses. A project-level directory is listed
-/// only where it is known; the rest cannot be used with `--here`.
+/// The agents `gram-frame skill` handles, with their user-level and project-level paths. A project-level
+/// directory is listed only where it is known; the rest cannot be used with `--here`.
 const AGENTS: &[Agent] = &[
+    a("agents", (Base::Home, ".agents"), (Base::Home, ".agents/skills"), Some((".agents/skills", ".agents"))),
     a("claude-code", (Base::Home, ".claude"), (Base::Home, ".claude/skills"), Some((".claude/skills", ".claude"))),
     a("cursor", (Base::Home, ".cursor"), (Base::Home, ".cursor/skills"), Some((".cursor/skills", ".cursor"))),
     a("windsurf", (Base::Home, ".codeium/windsurf"), (Base::Home, ".codeium/windsurf/skills"), None),
