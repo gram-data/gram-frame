@@ -179,9 +179,18 @@ pub struct PropProvenance {
 pub struct Provenance {
     pub(crate) rows: Vec<RowProvenance>,
     pub(crate) props: Vec<PropProvenance>,
+    pub(crate) string_spans: Vec<Range<usize>>,
 }
 
 impl Provenance {
+    /// The byte span of every string in the document that contains a line break, in source order. These are the
+    /// fenced strings (``` ``` ```, with or without a tag), wherever they are written: in an element the frame
+    /// keeps, in one it drops, or in text with a syntax error. A tool that inserts a line into the text must not
+    /// start it inside one of these spans.
+    pub fn string_spans(&self) -> &[Range<usize>] {
+        &self.string_spans
+    }
+
     /// The records of every row, in handle order.
     pub fn rows(&self) -> &[RowProvenance] {
         &self.rows

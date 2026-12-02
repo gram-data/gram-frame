@@ -349,3 +349,58 @@ fn map_entries_record_key_value_and_node_kind() {
     // Properties that are not maps have no entries.
     assert!(props.iter().find(|p| p.key == "k").unwrap().map_entries.is_empty());
 }
+
+fn strings(src: &str) -> Vec<&str> {
+    let out = lower(src);
+    out.provenance.string_spans().iter().map(|r| &src[r.clone()]).collect()
+}
+
+#[test]
+fn multiline_strings_are_listed_for_a_dropped_element() {
+    let src = "(a {s: ```\ntext\n```, k: 1, k: 2})\n";
+    let out = lower(src);
+    assert!(out.diagnostics.iter().any(|d| d.code.as_str() == "duplicate-key"));
+    assert_eq!(out.frame.rows().len(), 1, "the element is dropped");
+    assert_eq!(strings(src), ["```\ntext\n```"]);
+}
+
+#[test]
+fn a_tagged_multiline_string_in_a_dropped_element_is_listed() {
+    let src = "(a {s: ```md\n# t\n```, k: 1, k: 2})\n(b {x: 1, x: 2, d: ```md\nz\n```})\n";
+    assert_eq!(strings(src), ["```md\n# t\n```", "```md\nz\n```"]);
+}
+
+#[test]
+fn a_kept_multiline_string_is_listed_once_in_every_position() {
+    let src = "{h: ```\nh1\n```}\n(a {s: ```\nl1\n```, xs: [```\nq\n```], m: {e: ```\nr\n```}})\n[g {t: ```x\ny\n```} | (a)]\n@p(```\nan\n```) (c)\n";
+    let list = strings(src);
+    assert_eq!(list.len(), 6, "{list:?}");
+    let mut sorted = lower(src).provenance.string_spans().to_vec();
+    sorted.sort_by_key(|r| r.start);
+    assert_eq!(sorted, lower(src).provenance.string_spans());
+}
+
+#[test]
+fn strings_without_a_line_break_are_not_listed() {
+    // A comment holding a fence, and quoted strings holding backticks or a fence on one line.
+    let src = "// ```\nnot a string\n// ```\n(a {s: \"``` x ```\", t: `b`})\n";
+    assert_eq!(strings(src), Vec::<&str>::new());
+    assert_eq!(strings("(a {s: 'one', n: \"two\"})"), Vec::<&str>::new());
+}
+
+#[test]
+fn multiline_strings_are_listed_for_every_kind_of_dropped_element() {
+    // invalid-value, a second duplicate-definition, a containment cycle, and text with a syntax error.
+    for src in [
+        "(a {s: ```\nt\n```, v: 1..x})\n",
+        "(a:N {s: ```\nt\n```})\n(a:M {s: ```\nu\n```})\n",
+        "[a {s: ```\nt\n```} | a]\n",
+        "(a {s: ```\nt\n```}) ((\n",
+    ] {
+        let out = lower(src);
+        assert!(out.diagnostics.iter().any(|d| d.severity == gram_frame::Severity::Error), "{src:?}");
+        let found = strings(src);
+        assert!(found.iter().any(|s| s.starts_with("```\nt")), "{src:?}: {found:?}");
+    }
+    assert_eq!(strings("(a:N {s: ```\nt\n```})\n(a:M {s: ```\nu\n```})\n").len(), 2);
+}

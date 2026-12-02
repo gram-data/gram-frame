@@ -280,3 +280,14 @@ fn a_leading_byte_order_mark_is_not_counted_in_printed_columns() {
     let o = run(&["check", "--json", path.to_str().unwrap()]);
     assert!(stdout(&o).contains("\"character\": 10"), "{}", stdout(&o));
 }
+
+#[test]
+fn provenance_json_lists_multiline_string_spans_even_for_dropped_elements() {
+    let src = "(a {s: ```\nt\n```, k: 1, k: 2})";
+    let o = run(&["table", "--format", "json", "--provenance", "-e", src]);
+    let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    assert_eq!(v["files"][0]["string_spans"], serde_json::json!([[7, 16]]));
+    let o = run(&["table", "--format", "json", "-e", src]);
+    let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    assert!(v["files"][0].get("string_spans").is_none());
+}
