@@ -49,7 +49,7 @@ JSON output is the `gram lint --json` envelope, schema version 1 (`schema_versio
 
 `--format` selects the output:
 
-- `text` (default): an aligned table of `row`, `class`, `id`, `labels`, `props`, `members`, in the columns of ADR-001 2.1.
+- `text` (default): an aligned table of `row`, `class`, `id`, `labels`, `props`, `members`, in the columns of ADR-001 2.1. Anonymous rows show `-` in `id`; identifiers and labels that are not plain symbols are written in backticks (the same escaping as `gram`), so a backticked `` `-` `` stays distinct from an anonymous row and whitespace cannot break alignment.
 - `gram`: the expected-frame notation of the conformance corpus (ADR-005 2.2): the header record, then one pattern per row in row order, anonymous rows named `anon-<row>`, and `anon-0` for a member that is the frame row. Identifiers that are not plain symbols are written in backticks. If the document defines an identifier beginning with `anon-`, the notation cannot represent it, and the command exits 2 with a message saying so. Its output for an input is what that input's `frame.gram` should contain, which makes it the way to author a new corpus case.
 - `json`: `{"schema_version": 1, "tool": ..., "files": [{"path": ..., "rows": [...]}]}`, each row with `row`, `id` (or null), `class`, `labels`, `props`, and `members`. A record is a string holding its gram text (the canonical text of `gram-value`), since the table's property values have no JSON mapping of their own.
 

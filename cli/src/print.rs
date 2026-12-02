@@ -110,8 +110,8 @@ pub fn text(low: &Lowering, provenance: bool) -> Result<String, String> {
         let mut cells = vec![
             i.to_string(),
             row.class.as_str().to_string(),
-            row.id.clone().unwrap_or_else(|| "-".into()),
-            row.labels.iter().map(|l| format!(":{l}")).collect(),
+            row.id.as_deref().map(name).unwrap_or_else(|| "-".into()),
+            row.labels.iter().map(|l| format!(":{}", name(l))).collect(),
             if row.props.is_empty() { String::new() } else { record_text(row)? },
             row.members.iter().map(u32::to_string).collect::<Vec<_>>().join(","),
         ];

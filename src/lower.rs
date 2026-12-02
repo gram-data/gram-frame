@@ -13,7 +13,7 @@
 use crate::diagnostic::{Code, Diagnostic};
 use crate::frame::{derive_class, Class, Frame, Row, Shape};
 use crate::provenance::{Arrow, ArrowFamily, Direction, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling};
-use crate::value::{key_name, lower_value, name_text, text};
+use crate::value::{key_name, lower_value, name_text, text, ValueError};
 use gram_value::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -347,8 +347,9 @@ impl<'s> Doc<'s> {
                 valid = false;
                 continue;
             }
-            match lower_value(self.src, item.value) {
-                Ok(v) => {
+            let mut errs = Vec::new();
+            match lower_value(self.src, item.value, &mut errs) {
+                Some(v) => {
                     raw.push(RawProp {
                         key: item.key.clone(),
                         key_span: item.key_span,
@@ -357,13 +358,23 @@ impl<'s> Doc<'s> {
                     });
                     entries.push((item.key, v));
                 }
-                Err(msg) => {
-                    self.report(
-                        Code::InvalidValue,
-                        item.value.byte_range(),
-                        msg,
-                        format!("Rewrite the value of {:?} as a number, a string, a boolean, a range, an array, or a tagged string that gram accepts.", item.key),
-                    );
+                None => {
+                    for e in errs {
+                        match e {
+                            ValueError::DuplicateKey { key, span } => {
+                                let help = format!("Remove the repeated {key:?} or rename it; a key may appear once in a map.");
+                                self.report(Code::DuplicateKey, span, format!("map key {key:?} is repeated"), help);
+                            }
+                            ValueError::InvalidValue { span, message } => {
+                                self.report(
+                                    Code::InvalidValue,
+                                    span,
+                                    message,
+                                    format!("Rewrite the value of {:?} as a number, a string, a boolean, a range, an array, a map, or a tagged string that gram accepts.", item.key),
+                                );
+                            }
+                        }
+                    }
                     valid = false;
                 }
             }
@@ -440,7 +451,10 @@ impl<'s> Doc<'s> {
         let mut c = annotations.walk();
         for a in annotations.named_children(&mut c) {
             match a.kind() {
-                "identified_annotation" => identified = Some(a),
+                "identified_annotation" => {
+                    debug_assert!(identified.is_none(), "grammar allows at most one identified_annotation");
+                    identified = Some(a);
+                }
                 "property_annotation" => {
                     if let (Some(k), Some(v)) = (a.child_by_field_name("key"), a.child_by_field_name("value")) {
                         extra.push(Item {
@@ -527,14 +541,11 @@ impl<'s> Doc<'s> {
             let owner = hop_defs[j.saturating_sub(1)];
             node_members.push(self.node(ne, Some(owner), false));
         }
-        // A reference shared by two hops is owned by both.
+        // A reference shared by two hops is owned by both; `self.node` above already added `hop_defs[j.saturating_sub(1)]`.
         for (j, m) in node_members.iter().enumerate() {
             if let Member::NodeRef(r) = *m {
-                if j < hop_defs.len() {
+                if j > 0 && j < hop_defs.len() {
                     self.node_refs[r].owners.push(hop_defs[j]);
-                }
-                if j > 0 {
-                    self.node_refs[r].owners.push(hop_defs[j - 1]);
                 }
             }
         }

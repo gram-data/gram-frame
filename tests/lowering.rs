@@ -331,9 +331,18 @@ fn repeated_key_does_not_poison_an_earlier_definition() {
 }
 
 #[test]
-fn rejected_property_value_is_an_error_without_a_row() {
-    // A map value with a repeated key is rejected by gram-value.
+fn repeated_map_key_is_duplicate_key_on_the_repeated_entry() {
     let src = "(a {m: {x: 1, x: 2}})\n(b:B)";
+    let out = lower(src);
+    let d: Vec<_> = out.diagnostics.iter().map(|d| (d.code.as_str(), &src[d.span.clone()])).collect();
+    assert_eq!(d, [("duplicate-key", "x: 2")]);
+    assert_eq!(table(src), ["0 node b []"]);
+}
+
+#[test]
+fn rejected_property_value_is_an_error_without_a_row() {
+    // A tagged string whose tag is `true` is rejected by gram-value.
+    let src = "(a {t: ```true\nx\n```})\n(b:B)";
     assert_eq!(codes(src), ["invalid-value"]);
     assert_eq!(table(src), ["0 node b []"]);
 }
@@ -675,7 +684,7 @@ fn a_repeated_header_key_is_reported_and_the_first_is_kept() {
 
 #[test]
 fn a_rejected_header_value_is_reported_and_the_other_entries_stay() {
-    let src = "{ok: 1, bad: {x: 1, x: 2}, also: true}\n(a:N)";
+    let src = "{ok: 1, bad: ```true\nx\n```, also: true}\n(a:N)";
     let out = lower(src);
     assert_eq!(out.diagnostics.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(), ["invalid-value"]);
     let doc = &out.frame.rows()[0];

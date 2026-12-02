@@ -127,6 +127,16 @@ fn table_text_lists_the_rows_with_a_file_header() {
 }
 
 #[test]
+fn table_text_quotes_non_symbol_ids_and_labels() {
+    let o = run(&["table", "-e", "(`-`:`L 1`)\n(:Plain)"]);
+    let out = stdout(&o);
+    assert!(out.contains("`-`"), "{out}");
+    assert!(out.contains(":`L 1`"), "{out}");
+    // Anonymous row still shows bare `-`, distinct from `` `-` ``.
+    assert!(out.lines().any(|l| l.contains("  -  ") && l.contains(":Plain")), "{out}");
+}
+
+#[test]
 fn table_provenance_adds_columns() {
     let o = run(&["table", "--provenance", "-e", "(a)-[:K]->(b)"]);
     let out = stdout(&o);

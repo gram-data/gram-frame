@@ -1,7 +1,14 @@
 //! Lowering of property values from the syntax tree to `gram_value::Value`.
 
 use gram_value::Value;
+use std::collections::HashSet;
+use std::ops::Range;
 use tree_sitter::Node;
+
+pub(crate) enum ValueError {
+    DuplicateKey { key: String, span: Range<usize> },
+    InvalidValue { span: Range<usize>, message: String },
+}
 
 pub(crate) fn text<'a>(src: &'a str, n: Node<'_>) -> &'a str {
     &src[n.byte_range()]
@@ -118,41 +125,89 @@ fn named_children<'t>(n: Node<'t>) -> Vec<Node<'t>> {
         .collect()
 }
 
-/// Lower a value node to a `gram-value` value. The error is a message for a person.
-pub(crate) fn lower_value(src: &str, n: Node<'_>) -> Result<Value, String> {
+/// Lower a value node to a `gram-value` value, recording any errors with their exact spans.
+pub(crate) fn lower_value(src: &str, n: Node<'_>, errors: &mut Vec<ValueError>) -> Option<Value> {
+    let invalid = |errors: &mut Vec<ValueError>, node: Node<'_>, message: String| {
+        errors.push(ValueError::InvalidValue { span: node.byte_range(), message });
+        None
+    };
     match n.kind() {
-        "integer" | "decimal" | "hexadecimal" | "octal" | "measurement" => numeric(src, n),
-        "boolean_literal" => Ok(Value::boolean(text(src, n) == "true")),
-        "symbol" => Ok(Value::string(text(src, n))),
-        "string_literal" => Ok(Value::string(string_value(src, n))),
+        "integer" | "decimal" | "hexadecimal" | "octal" | "measurement" => match numeric(src, n) {
+            Ok(v) => Some(v),
+            Err(m) => invalid(errors, n, m),
+        },
+        "boolean_literal" => Some(Value::boolean(text(src, n) == "true")),
+        "symbol" => Some(Value::string(text(src, n))),
+        "string_literal" => Some(Value::string(string_value(src, n))),
         "tagged_string" => {
-            let tag = n.child_by_field_name("tag").map(|t| text(src, t)).ok_or("tagged string without a tag")?;
+            let Some(tag) = n.child_by_field_name("tag").map(|t| text(src, t)) else {
+                return invalid(errors, n, "tagged string without a tag".into());
+            };
             let full = text(src, n);
             let body = if full.starts_with("```") {
                 content(src, n).to_string()
             } else {
                 unescape(content(src, n), '`')
             };
-            Value::tagged(tag, body).map_err(err)
+            match Value::tagged(tag, body).map_err(err) {
+                Ok(v) => Some(v),
+                Err(m) => invalid(errors, n, m),
+            }
         }
         "range" => {
             let end = |f: &str| n.child_by_field_name(f).map(|e| numeric(src, e)).transpose();
-            Value::range(end("lower")?, end("upper")?).map_err(err)
+            match (end("lower"), end("upper")) {
+                (Ok(l), Ok(u)) => match Value::range(l, u).map_err(err) {
+                    Ok(v) => Some(v),
+                    Err(m) => invalid(errors, n, m),
+                },
+                (Err(m), _) | (_, Err(m)) => invalid(errors, n, m),
+            }
         }
         "array" => {
-            let items = named_children(n).into_iter().map(|c| lower_value(src, c)).collect::<Result<Vec<_>, _>>()?;
-            Ok(Value::array(items))
+            let mut items = Vec::new();
+            let mut valid = true;
+            for c in named_children(n) {
+                match lower_value(src, c, errors) {
+                    Some(v) => items.push(v),
+                    None => valid = false,
+                }
+            }
+            valid.then(|| Value::array(items))
         }
         "map" => {
+            let mut seen = HashSet::new();
             let mut entries = Vec::new();
+            let mut valid = true;
             for e in named_children(n) {
-                let k = e.child_by_field_name("key").ok_or("map entry without a key")?;
-                let v = e.child_by_field_name("value").ok_or("map entry without a value")?;
-                entries.push((key_name(src, k), lower_value(src, v)?));
+                let (Some(k), Some(v)) = (e.child_by_field_name("key"), e.child_by_field_name("value")) else {
+                    errors.push(ValueError::InvalidValue {
+                        span: e.byte_range(),
+                        message: "map entry without a key or value".into(),
+                    });
+                    valid = false;
+                    continue;
+                };
+                let key = key_name(src, k);
+                if !seen.insert(key.clone()) {
+                    errors.push(ValueError::DuplicateKey { key, span: e.byte_range() });
+                    valid = false;
+                    continue;
+                }
+                match lower_value(src, v, errors) {
+                    Some(val) => entries.push((key, val)),
+                    None => valid = false,
+                }
             }
-            Value::map(entries).map_err(err)
+            if !valid {
+                return None;
+            }
+            match Value::map(entries).map_err(err) {
+                Ok(v) => Some(v),
+                Err(m) => invalid(errors, n, m),
+            }
         }
-        k => Err(format!("cannot lower node kind {k}")),
+        k => invalid(errors, n, format!("cannot lower node kind {k}")),
     }
 }
 

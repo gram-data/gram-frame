@@ -46,8 +46,8 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 | `syntax-error` | error | Look for a missing or extra bracket, parenthesis, brace, comma or colon at or just before the position. |
 | `missing-token` | error | Insert the token named in the message. |
 | `duplicate-definition` | error | Write only the identifier to refer to the element, or use a different identifier for a new one. |
-| `duplicate-key` | error | Remove or rename the repeated property key; a record allows each key once. |
-| `invalid-value` | error | Rewrite the property value as a number, string, boolean, range, array, or tagged string. |
+| `duplicate-key` | error | Remove or rename the repeated key; a record or map allows each key once. |
+| `invalid-value` | error | Rewrite the property value as a number, string, boolean, range, array, map, or tagged string. |
 | `unresolved-member` | error | Define the identifier elsewhere, or fix its spelling. |
 | `unresolved-reference` | warning | Define the node with its labels or properties, such as `(b:Label)`, or fix the spelling; an implicit node was created. |
 | `endpoint-conflict` | error | Repeat the relationship with its original endpoints, or give it a new identifier. |

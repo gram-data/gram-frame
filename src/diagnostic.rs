@@ -21,7 +21,7 @@ pub enum Code {
     MissingToken,
     /// An identifier is defined a second time; the later definition is dropped.
     DuplicateDefinition,
-    /// A record repeats a property key.
+    /// A record or map value repeats a key.
     DuplicateKey,
     /// A bare node appearance resolves to a definition whose class is not `node`.
     ClassConflict,
