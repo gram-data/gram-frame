@@ -25,8 +25,8 @@ A standalone crate in this directory (`Cargo.toml`, `tests/relate_profile.rs`) d
 Across all **81** rejection cases in `relate-gram/conformance/reject/`:
 
 - **64 / 64 (100%)** of file-level cases not dependent on Relate's database or Relate's custom tag validator matched by diagnostic code:
-  - **54 exact matches** (code, line, column, and byte offset): `construct.annotation` (1/1), `construct.double-colon` (2/2), `construct.subject-pattern` (1/1), `file.kind` (1/1), `id.rel-never-defined` (1/1), `key.duplicate` (1/1), `key.empty` (1/1), `key.reserved` (1/1), `parse.error` (1/1), `parse.missing` (1/1), `rel.arrow-family` (4/4), `rel.bidirectional` (2/2), `rel.many-labels` (1/1), `rel.no-type` (5/6), `rel.undirected` (2/2), `value.decimal` (2/2), `value.integer-range` (1/1), `value.map` (1/1), `value.measurement` (1/1), `value.octal` (1/1), `value.range` (1/1), `value.tag-content` (25/25 covered by `gram-value`).
-  - **10 code matches with span/column differences**:
+  - **63 exact matches** with gram-frame 0.1.1 (54 with 0.1.0; see 4.1) (code, line, column, and byte offset): `construct.annotation` (1/1), `construct.double-colon` (2/2), `construct.subject-pattern` (1/1), `file.kind` (1/1), `id.rel-never-defined` (1/1), `key.duplicate` (1/1), `key.empty` (1/1), `key.reserved` (1/1), `parse.error` (1/1), `parse.missing` (1/1), `rel.arrow-family` (4/4), `rel.bidirectional` (2/2), `rel.many-labels` (1/1), `rel.no-type` (5/6), `rel.undirected` (2/2), `value.decimal` (2/2), `value.integer-range` (1/1), `value.map` (1/1), `value.measurement` (1/1), `value.octal` (1/1), `value.range` (1/1), `value.tag-content` (25/25 covered by `gram-value`).
+  - **10 code matches with span/column differences** against 0.1.0 (1 remains with 0.1.1):
     - `value.array-mixed` (5/5): `gram-frame` provides the top-level array `value_span`; `relate-gram` points at the first mismatched item inside the array.
     - `id.duplicate-definition` (2/2), `id.endpoints-differ` (1/1), `id.kind-conflict` (1/1): `gram-frame` reports the enclosing element span per ADR-003; `relate-gram` points at the identifier token span.
     - `syntax-byte-order-mark` (1/1): exact byte offset (`6`), 1-column difference because `relate-gram` strips the leading UTF-8 BOM before counting columns.
@@ -38,6 +38,10 @@ Across all **81** rejection cases in `relate-gram/conformance/reject/`:
 **Notable win over `relate-gram`'s earlier `SPIKE-007`:** All three identity rules (`id.kind-conflict`, `id.endpoints-differ`, `id.rel-never-defined`) that were out of scope for `SPIKE-007` are now handled directly by `gram-frame`'s lowering (`Code::ContainmentCycle`, `Code::EndpointConflict`, and `RowProvenance.id_span` on `Spelling::Arrow`).
 
 **Provenance validation:** The three additions in ADR-007 §2.5 (`PropProvenance.sep`/`sep_span`, `Arrow.span`, and `RowProvenance.label_sep_spans`) were necessary and sufficient for exact span reproduction on every construct, arrow, and double-colon fixture.
+
+### 4.1 Re-run against gram-frame 0.1.1
+
+0.1.1 adds `Diagnostic.focus_span` (the identifier token inside the element) and `PropProvenance.array_items` (one span per array element). Using `focus_span` for the `id.*` diagnostics and `array_items` for `value.array-mixed` moves 9 of the 10 span differences to exact matches: **63 exact, 1 span-only difference** (the byte order mark column), 2 skipped, of 81 cases. The 17 cases that need Relate itself are unchanged. The edit is in `tests/relate_profile.rs`; the earlier figures in this section are the 0.1.0 results.
 
 ## 5. Conclusion
 
