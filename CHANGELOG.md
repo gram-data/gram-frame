@@ -2,7 +2,7 @@
 
 All notable changes to `gram-frame` are documented here.
 
-## [Unreleased]
+## [0.1.1] - 2026-12-02
 
 ### Added
 - **Structured secondary locations on diagnostics (`ADR-003`, issue #2):** `Diagnostic.related` (`RelatedSpan {label, span, line, column}`) points at the first definition on `duplicate-definition` and `endpoint-conflict` and at the first occurrence on `duplicate-key`, including keys in nested maps. `ProfileDiagnostic.related` and `ProfileContext::related` give profiles the same.
