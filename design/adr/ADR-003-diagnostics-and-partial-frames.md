@@ -73,8 +73,6 @@ A consumer profile that rejects more than the universal rules (for example, no m
 
 3.1. **Numeric codes such as `GF0007`.** Rejected: the corpus and the logs are read by people, and a numeric code needs a lookup for every sighting. Hyphenated words are already the identifier style of the neighboring `gram-value` corpus.
 
-3.2a. **Count a leading byte order mark in line 1's columns.** Rejected: editors and language-server clients treat the mark as encoding metadata and not as a character, so a column that counts it points one position to the right of where an editor shows the problem. Byte offsets still count the mark, so a consumer that wants the raw position has it in `span`.
-
 3.2. **Line and column as the primary position.** Rejected: column units (bytes, code points, UTF-16 units) differ between languages. Byte offsets are unambiguous, and line and column can be derived by any consumer.
 
 3.3. **Require full partial-frame reproduction from every Layer 3 parser.** Rejected: a parser that stops at the first error is a legitimate design for footprint-limited targets, and reproducing the cascade rules of ADR-002 after an error doubles the surface to test.
@@ -82,6 +80,8 @@ A consumer profile that rejects more than the universal rules (for example, no m
 3.4. **Allow stopping at any point, with no required first-error report.** Rejected: conformance would then verify nothing about invalid documents.
 
 3.5. **Warnings in a separate channel from errors, or no warnings at all.** Rejected: an implicit node changes the frame (it adds a row), so a consumer comparing frames needs to know it was created, and one ordered list with a severity is simpler for editors and runners to consume than two lists.
+
+3.6. **Count a leading byte order mark in line 1's columns.** Rejected: editors and language-server clients treat the mark as encoding metadata and not as a character, so a column that counts it points one position to the right of where an editor shows the problem. Byte offsets still count the mark, so a consumer that wants the raw position has it in `span`.
 
 ## 4. Consequences
 
