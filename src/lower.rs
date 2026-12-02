@@ -13,7 +13,7 @@
 use crate::diagnostic::{Code, Diagnostic, LineIndex, RelatedSpan};
 use crate::frame::{Frame, Row};
 use crate::provenance::{
-    Arrow, ArrowFamily, Direction, ItemProvenance, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling,
+    Arrow, ArrowFamily, Direction, EntryProvenance, ItemProvenance, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling,
 };
 use crate::value::{key_name, lower_value, name_text, named_children, text, ValueError};
 use gram_value::{Map, Value};
@@ -122,6 +122,7 @@ struct RawProp {
     value_node_kind: String,
     tag_span: Option<Range<usize>>,
     array_items: Vec<ItemProvenance>,
+    map_entries: Vec<EntryProvenance>,
 }
 
 struct Subject {
@@ -210,6 +211,30 @@ fn value_parts(n: Node<'_>) -> (Option<Range<usize>>, Vec<ItemProvenance>) {
         ),
         _ => (None, Vec::new()),
     }
+}
+
+/// The provenance of each entry of a map value node (none for any other node).
+fn map_entries(src: &str, n: Node<'_>) -> Vec<EntryProvenance> {
+    if n.kind() != "map" {
+        return Vec::new();
+    }
+    named_children(n)
+        .into_iter()
+        .filter(|e| e.kind() == "map_entry")
+        .filter_map(|e| {
+            let k = e.child_by_field_name("key")?;
+            let v = e.child_by_field_name("value")?;
+            let (tag_span, array_items) = value_parts(v);
+            Some(EntryProvenance {
+                key: key_name(src, k),
+                key_span: k.byte_range(),
+                value_span: v.byte_range(),
+                value_node_kind: v.kind().to_string(),
+                tag_span,
+                array_items,
+            })
+        })
+        .collect()
 }
 
 struct Doc<'s> {
@@ -454,6 +479,7 @@ impl<'s> Doc<'s> {
                         value_node_kind: item.value.kind().to_string(),
                         tag_span,
                         array_items,
+                        map_entries: map_entries(self.src, item.value),
                     });
                     entries.push((item.key, v));
                 }
@@ -949,6 +975,7 @@ impl<'s> Doc<'s> {
                     value_node_kind: rp.value_node_kind,
                     tag_span: rp.tag_span,
                     array_items: rp.array_items,
+                    map_entries: rp.map_entries,
                 });
             }
             prov.rows.push(RowProvenance {

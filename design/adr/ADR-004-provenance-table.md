@@ -46,8 +46,9 @@ A second provenance table has one record per property, keyed by `(row, key)`:
 | `value_node_kind` | string | The syntax-tree node kind the value was lowered from (for example `octal`). |
 | `tag_span` | byte range or null | For `tagged_string` values, the byte range of the tag name. |
 | `array_items` | list of `{span, node_kind}` | For `array` values, the byte range and syntax-tree node kind of each scalar element in order (empty for non-arrays). |
+| `map_entries` | list of `{key, key_span, value_span, value_node_kind, tag_span, array_items}` | For `map` values, one entry per map entry in order (empty for non-maps). An entry's value is a scalar or an array of scalars, since gram maps do not nest in maps, so an entry carries the same value facts as a property: its `tag_span` and `array_items` are filled the same way. |
 
-Only top-level property values (and the 1-level scalar elements of top-level arrays) are recorded. Values nested inside maps have no provenance record; a path format for locating them is not decided here.
+The property values, the elements of array values and the entries of map values are recorded, which locates every scalar in a record, including every multi-line string. A map entry that is an array records its scalar elements in the entry's `array_items`.
 
 ### 2.3 Dropped elements have no provenance
 

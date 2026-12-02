@@ -126,9 +126,29 @@ pub struct ItemProvenance {
     pub node_kind: String,
 }
 
+/// The syntax facts of one entry of a map property value (`{k: v}` as the value of a property).
+///
+/// A map's values are scalars or arrays of scalars (maps do not nest in maps), so an entry has the same value
+/// facts as a property whose value is a scalar or an array.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryProvenance {
+    /// The entry key.
+    pub key: String,
+    /// The text of the key.
+    pub key_span: Range<usize>,
+    /// The text of the value.
+    pub value_span: Range<usize>,
+    /// The `tree-sitter-gram` node kind of the value, such as `integer`, `string_literal` or `array`.
+    pub value_node_kind: String,
+    /// For `tagged_string` values, the byte span of the tag name.
+    pub tag_span: Option<Range<usize>>,
+    /// For `array` values, the byte span and node kind of each scalar element in source order.
+    pub array_items: Vec<ItemProvenance>,
+}
+
 /// The syntax facts of one top-level property of a row.
 ///
-/// Values nested in maps have no record; scalar elements of top-level arrays are recorded in `array_items`.
+/// The elements of an array value are recorded in `array_items` and the entries of a map value in `map_entries`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropProvenance {
     /// The row the property belongs to.
@@ -149,6 +169,8 @@ pub struct PropProvenance {
     pub tag_span: Option<Range<usize>>,
     /// For `array` values, the byte span and node kind of each scalar element in source order.
     pub array_items: Vec<ItemProvenance>,
+    /// For `map` values, each entry in source order (empty for non-maps).
+    pub map_entries: Vec<EntryProvenance>,
 }
 
 /// Provenance of every row of a frame: one [`RowProvenance`] per row, indexed by handle, and the property
