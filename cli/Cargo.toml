@@ -1,18 +1,22 @@
 [package]
 name = "gram-frame-cli"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
 description = "The gram-frame command: check gram files and inspect their frames"
 license = "MIT"
-publish = false
+repository = "https://github.com/gram-data/gram-frame"
+homepage = "https://github.com/gram-data/gram-frame#readme"
+keywords = ["gram", "graph", "cli", "linter"]
+categories = ["command-line-utilities", "parsing"]
+exclude = ["tests/"]
 
 [[bin]]
 name = "gram-frame"
 path = "src/main.rs"
 
 [dependencies]
-gram-frame = { path = "..", version = "0.0.1" }
+gram-frame = { path = "..", version = "0.1.0" }
 gram-value = "0.2.0"
 gram-diagnostics = "0.7"
 clap = { version = "4", features = ["derive"] }

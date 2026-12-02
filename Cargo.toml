@@ -1,11 +1,29 @@
 [package]
 name = "gram-frame"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
-description = "The semantic layer of the gram notation: a flat, classified element table (the frame) and the lowering that produces it"
+description = "The semantic layer of the gram notation: a flat, graph-neutral element table (the frame), derived graph view, provenance, profiles, and lowering"
 license = "MIT"
-publish = false
+repository = "https://github.com/gram-data/gram-frame"
+homepage = "https://github.com/gram-data/gram-frame#readme"
+documentation = "https://docs.rs/gram-frame"
+keywords = ["gram", "graph", "parser", "semantics"]
+categories = ["data-structures", "parsing"]
+readme = "README.md"
+exclude = [
+    "cli/",
+    "conformance/",
+    "design/",
+    "tests/",
+    ".github/",
+    ".agents/",
+    ".claude/",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "RELEASING.md",
+    "CHANGELOG.md",
+]
 
 [dependencies]
 gram-value = "0.2.0"

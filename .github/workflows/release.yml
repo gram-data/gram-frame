@@ -1,0 +1,161 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check tag matches Cargo.toml and cli/Cargo.toml
+        id: tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          root_ver=$(grep -m1 '^version = ' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          cli_ver=$(grep -m1 '^version = ' cli/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          echo "tag=$version root=$root_ver cli=$cli_ver"
+          [ "$version" = "$root_ver" ] || { echo "Cargo.toml version mismatch"; exit 1; }
+          [ "$version" = "$cli_ver" ] || { echo "cli/Cargo.toml version mismatch"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Check CI passed on tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for job in rust corpus; do
+            c=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+              --jq "[.check_runs[] | select(.name==\"$job\")] | sort_by(.completed_at) | last | .conclusion")
+            echo "CI job $job: $c"
+            [ "$c" = "success" ] || exit 1
+          done
+
+  build-binaries:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14
+            ext: tar.gz
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+            ext: tar.gz
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            ext: tar.gz
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            ext: tar.gz
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            ext: zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build gram-frame binary
+        run: cargo build --release --locked -p gram-frame-cli --target ${{ matrix.target }}
+      - name: Package archive (Unix)
+        if: matrix.ext == 'tar.gz'
+        shell: bash
+        run: |
+          mkdir -p dist
+          tar -C "target/${{ matrix.target }}/release" -czf "dist/gram-frame-${{ matrix.target }}.tar.gz" gram-frame
+      - name: Package archive (Windows)
+        if: matrix.ext == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "target/${{ matrix.target }}/release/gram-frame.exe" -DestinationPath "dist/gram-frame-${{ matrix.target }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+
+  github-release:
+    needs: [verify, build-binaries]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums
+        run: |
+          cd dist
+          sha256sum gram-frame-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "gram-frame ${{ needs.verify.outputs.version }}" \
+            --generate-notes
+
+  publish-crates:
+    needs: [verify, github-release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - name: Publish gram-frame
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          if curl -fsS -A "gram-frame-release" "https://crates.io/api/v1/crates/gram-frame/$VERSION" >/dev/null 2>&1; then
+            echo "gram-frame $VERSION is already published; skipping."
+          else
+            cargo publish -p gram-frame --locked
+          fi
+      - name: Wait for gram-frame on crates.io
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS -A "gram-frame-release" "https://crates.io/api/v1/crates/gram-frame/$VERSION" >/dev/null 2>&1; then
+              echo "gram-frame $VERSION is visible on crates.io"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for gram-frame $VERSION"
+          exit 1
+      - name: Publish gram-frame-cli
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          if curl -fsS -A "gram-frame-release" "https://crates.io/api/v1/crates/gram-frame-cli/$VERSION" >/dev/null 2>&1; then
+            echo "gram-frame-cli $VERSION is already published; skipping."
+          else
+            cargo publish -p gram-frame-cli --locked
+          fi
