@@ -80,7 +80,8 @@ fn check_prop(src: &str, row: &Row, p: &PropProvenance, is_header: bool, out: &m
                     let want = kind_key(first);
                     if items.iter().any(|v| kind_key(v) != want) {
                         // Top-level provenance has the array span; report at array start (note: SPIKE-007 had item span).
-                        out.push(at(src, "value.array-mixed", p.value_span.start));
+                        let bad = items.iter().position(|v| kind_key(v) != want).and_then(|i| p.array_items.get(i));
+                        out.push(at(src, "value.array-mixed", bad.map_or(p.value_span.start, |it| it.span.start)));
                     }
                 }
             }
@@ -115,9 +116,9 @@ fn policy(src: &str, low: &Lowering) -> Vec<Found> {
     for d in &low.diagnostics {
         match d.code {
             Code::DuplicateKey => out.push(at(src, "key.duplicate", d.span.start)),
-            Code::DuplicateDefinition => out.push(at(src, "id.duplicate-definition", d.span.start)),
-            Code::EndpointConflict => out.push(at(src, "id.endpoints-differ", d.span.start)),
-            Code::ContainmentCycle => out.push(at(src, "id.kind-conflict", d.span.start)),
+            Code::DuplicateDefinition => out.push(at(src, "id.duplicate-definition", d.focus_span.as_ref().unwrap_or(&d.span).start)),
+            Code::EndpointConflict => out.push(at(src, "id.endpoints-differ", d.focus_span.as_ref().unwrap_or(&d.span).start)),
+            Code::ContainmentCycle => out.push(at(src, "id.kind-conflict", d.focus_span.as_ref().unwrap_or(&d.span).start)),
             _ => {}
         }
     }
