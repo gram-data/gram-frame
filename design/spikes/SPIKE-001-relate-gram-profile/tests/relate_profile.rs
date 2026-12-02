@@ -13,7 +13,9 @@ type Found = (String, usize, usize, usize);
 fn line_col(src: &str, offset: usize) -> (usize, usize) {
     let before = &src[..offset.min(src.len())];
     let line = 1 + before.bytes().filter(|&b| b == b'\n').count();
-    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+    // A leading byte order mark is not counted in a column (ADR-003 2.1); the offset still counts it.
+    let bom = if src.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+    let line_start = before.rfind('\n').map_or(bom.min(before.len()), |i| i + 1);
     let col = before[line_start..].chars().count() + 1;
     (line, col)
 }
