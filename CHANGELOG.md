@@ -2,7 +2,7 @@
 
 All notable changes to `gram-frame` are documented here.
 
-## [Unreleased]
+## [0.1.4] - 2026-12-02
 
 ### Added
 - **`Provenance::string_spans()` (`ADR-004` 2.3a, issue #5):** the byte span of every multi-line (fenced) string in the document, including strings in elements that lowering drops and in text with syntax errors, so a tool that inserts lines can avoid splitting a string. `table --provenance --format json` shows it as `string_spans` on each file.
