@@ -5,7 +5,7 @@
 `gram-frame` defines and implements the **semantic layer** (`semantic-gram`) and **flat element table** (`gram-frame`) for the [gram](https://github.com/gram-data/tree-sitter-gram) notation. It sits above `tree-sitter-gram` (the syntactic concrete syntax tree) and depends on `gram-value` for property values, providing:
 
 1. **Semantic parsing (Layer 2):** lowers the `tree-sitter-gram` CST into typed elements with `gram-value` values, byte spans, and syntactic/semantic diagnostics.
-2. **The frame (`gram-frame`):** a flat table of elements keyed by identity with an explicit element classification column (`node`, `annotation`, `relationship`, `path`, `sub-graph` — exact set and rules to be settled in RFC/ADR), forcing identity reconciliation and making subset rules explicit.
+2. **The frame (`gram-frame`):** a flat table of elements keyed by row handle with an explicit element classification column (`frame`, `node`, `annotation`, `relationship`, `path`, `sub-graph`; RFC-001 and ADR-001), forcing identity reconciliation and making subset rules explicit.
 3. **Conformance:** a language-neutral specification and corpus (`gram` text → frame + diagnostics) that direct-to-frame parsers (Layer 3, such as `relate-gram`'s strict subset) can conform to.
 
 It began with the kickoff note [design/notes/2026-11-16-layers-and-the-frame.md](design/notes/2026-11-16-layers-and-the-frame.md).
@@ -15,7 +15,7 @@ It began with the kickoff note [design/notes/2026-11-16-layers-and-the-frame.md]
 - **Syntactic authority:** `tree-sitter-gram` (`grammar.js` and its corpus) is the practical authority for syntax; `gram-frame` does not fork or replace the grammar.
 - **Values:** delegated to `gram-value`.
 - **Profiles / strict subsets:** Layer 2 defines universal gram semantics; consumers like `relate-gram` define or select stricter subsets/profiles as policy on top of the frame.
-- **Status:** Layer 2 core implemented in Rust (`src/`): the frame table, lowering, and diagnostics of ADR-001 to ADR-003. The conformance corpus (`conformance/`, run by `tests/conformance.rs`) covers ADR-001 to ADR-003 for the Layer 2 producer; provenance (ADR-004) is implemented as `Lowering::provenance`. The header record is row 0, the `frame` row.
+- **Status:** Layer 2 core implemented in Rust (`src/`): the frame table, lowering, diagnostics, and provenance of ADR-001 to ADR-004, with row 0 as the `frame` row. The conformance corpus (`conformance/`, ADR-005, run by `tests/conformance.rs`) covers ADR-001 to ADR-003, and the `gram-frame` CLI and embedded agent skill (`cli/`, ADR-006) are implemented. RFC-002 (doc comments as annotations) is in review.
 
 ## Reference repos (local, read-mostly)
 

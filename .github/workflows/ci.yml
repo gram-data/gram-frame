@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo test --doc
+
+  corpus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache gram binary
+        id: gram-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/gram
+          key: gram-${{ runner.os }}-0.7.0
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.gram-cache.outputs.cache-hit != 'true'
+      - name: Install gram
+        if: steps.gram-cache.outputs.cache-hit != 'true'
+        run: cargo install gram-data --version 0.7.0 --locked
+      - name: Lint conformance corpus files
+        run: |
+          gram lint --strict conformance/vocabulary.gram \
+            $(find conformance -name frame.gram -o -name diagnostics.gram -o -name case.gram)
