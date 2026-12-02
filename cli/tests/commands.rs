@@ -261,3 +261,17 @@ fn provenance_shows_brackets_tag_spans_and_array_items() {
     let d = props.iter().find(|p| p["key"] == "d").unwrap();
     assert!(d["tag_span"].is_array());
 }
+
+#[test]
+fn a_leading_byte_order_mark_is_not_counted_in_printed_columns() {
+    let dir = scratch("bom");
+    let path = dir.join("bom.gram");
+    fs::write(&path, "\u{feff}(a:N)\n(a:M)").unwrap();
+    let o = run(&["check", path.to_str().unwrap()]);
+    assert!(stdout(&o).contains("bom.gram:2:1:"), "{}", stdout(&o));
+    fs::write(&path, "\u{feff}(a {k: 1, k: 2})").unwrap();
+    let o = run(&["check", path.to_str().unwrap()]);
+    assert!(stdout(&o).contains("bom.gram:1:11:"), "{}", stdout(&o));
+    let o = run(&["check", "--json", path.to_str().unwrap()]);
+    assert!(stdout(&o).contains("\"character\": 10"), "{}", stdout(&o));
+}
