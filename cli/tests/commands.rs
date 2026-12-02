@@ -258,6 +258,11 @@ fn provenance_shows_brackets_tag_spans_and_array_items() {
     let props = n["props_provenance"].as_array().unwrap();
     let xs = props.iter().find(|p| p["key"] == "xs").unwrap();
     assert_eq!(xs["array_items"][1]["node_kind"], "string_literal");
+    let o = run(&["table", "--format", "json", "--provenance", "-e", "(n {m: {a: 1, b: [2, \"x\"]}})"]);
+    let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let m = &v["files"][0]["rows"][1]["props_provenance"][0];
+    assert_eq!(m["map_entries"][0]["key"], "a");
+    assert_eq!(m["map_entries"][1]["array_items"][1]["node_kind"], "string_literal");
     let d = props.iter().find(|p| p["key"] == "d").unwrap();
     assert!(d["tag_span"].is_array());
 }

@@ -2,6 +2,12 @@
 
 All notable changes to `gram-frame` are documented here.
 
+## [Unreleased]
+
+### Added
+- **`PropProvenance.map_entries` (`ADR-004`):** the key span, value span, node kind, `tag_span` and `array_items` of each entry of a map property value, so every scalar in a record, including a multi-line string inside a map, has a span. `table --provenance --format json` shows them. Adds a public struct (`EntryProvenance`) and a field on `PropProvenance`.
+- **Grammar guard test:** `tests/grammar_kinds.rs` fails when the pinned `tree-sitter-gram` has a node kind the lowering has not been checked against. No runtime behavior changes.
+
 ## [0.1.2] - 2026-12-02
 
 ### Changed

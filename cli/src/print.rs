@@ -198,6 +198,31 @@ pub fn json_rows(low: &Lowering, with_graph: bool, provenance: bool) -> Result<V
                                 .map(|it| json!({"span": [it.span.start, it.span.end], "node_kind": it.node_kind}))
                                 .collect::<Vec<_>>());
                         }
+                        if !q.map_entries.is_empty() {
+                            v["map_entries"] = json!(q
+                                .map_entries
+                                .iter()
+                                .map(|e| {
+                                    let mut m = json!({
+                                        "key": e.key,
+                                        "key_span": [e.key_span.start, e.key_span.end],
+                                        "value_span": [e.value_span.start, e.value_span.end],
+                                        "value_node_kind": e.value_node_kind,
+                                    });
+                                    if let Some(t) = &e.tag_span {
+                                        m["tag_span"] = json!([t.start, t.end]);
+                                    }
+                                    if !e.array_items.is_empty() {
+                                        m["array_items"] = json!(e
+                                            .array_items
+                                            .iter()
+                                            .map(|it| json!({"span": [it.span.start, it.span.end], "node_kind": it.node_kind}))
+                                            .collect::<Vec<_>>());
+                                    }
+                                    m
+                                })
+                                .collect::<Vec<_>>());
+                        }
                         v
                     })
                     .collect();

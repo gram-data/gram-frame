@@ -328,3 +328,24 @@ fn arrow_brackets_cover_the_relationship_subject() {
         .collect();
     assert_eq!(arrows, [Some("[r:R]"), None, Some("[:S]")]);
 }
+
+#[test]
+fn map_entries_record_key_value_and_node_kind() {
+    let src = "(n {m: {a: 1, \"b c\": [2, \"x\"], t: ```sql\nselect 1\n```, s: ```\nl1\nl2\n```}, k: 5})";
+    let out = lower(src);
+    let props = out.provenance.props_of(1);
+    let m = props.iter().find(|p| p.key == "m").unwrap();
+    assert_eq!(m.value_node_kind, "map");
+    let e: Vec<_> = m.map_entries.iter().map(|e| (e.key.as_str(), text(src, &e.key_span), e.value_node_kind.as_str())).collect();
+    assert_eq!(e, [("a", "a", "integer"), ("b c", "\"b c\"", "array"), ("t", "t", "tagged_string"), ("s", "s", "string_literal")]);
+    assert_eq!(text(src, &m.map_entries[0].value_span), "1");
+    let arr = &m.map_entries[1];
+    let items: Vec<_> = arr.array_items.iter().map(|i| (text(src, &i.span), i.node_kind.as_str())).collect();
+    assert_eq!(items, [("2", "integer"), ("\"x\"", "string_literal")]);
+    let tagged = &m.map_entries[2];
+    assert_eq!(text(src, &tagged.tag_span.clone().unwrap()), "sql");
+    // A fenced string inside a map value is located, with its line breaks inside the span.
+    assert_eq!(text(src, &m.map_entries[3].value_span), "```\nl1\nl2\n```");
+    // Properties that are not maps have no entries.
+    assert!(props.iter().find(|p| p.key == "k").unwrap().map_entries.is_empty());
+}

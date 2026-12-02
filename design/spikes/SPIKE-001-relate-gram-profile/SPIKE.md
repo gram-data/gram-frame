@@ -50,4 +50,4 @@ The graph-neutral `Frame` + derived `graph::classify` + `Provenance` (with ADR-0
 Of the ten span differences found against 0.1.0, nine closed with gram-frame 0.1.1 (`focus_span` for the three `id.*` codes, `array_items` for `value.array-mixed`; see 4.1). The tenth, `syntax-byte-order-mark`, closed by deciding that columns do not count a leading byte order mark (ADR-003 2.1, amended); offsets still do. With that, all 64 file-level cases match exactly.
 
 What remains is policy, not span precision:
-1. Nested map values have no provenance, so a fixer cannot tell from provenance alone whether a position inside a nested map lies in a multi-line string.
+1. Entries inside a map value had no provenance in 0.1.2, so a fixer could not tell from provenance alone whether a position inside a map value lies in a multi-line string. `PropProvenance.map_entries` (ADR-004 2.2) closes this.
