@@ -88,17 +88,40 @@ pub struct Diagnostic {
     pub help: String,
 }
 
+/// Byte offset of the start of each line, for O(log L) line and column lookup.
+pub(crate) struct LineIndex {
+    starts: Vec<usize>,
+    len: usize,
+}
+
+impl LineIndex {
+    pub(crate) fn new(src: &str) -> Self {
+        let mut starts = vec![0];
+        for (i, &b) in src.as_bytes().iter().enumerate() {
+            if b == b'\n' {
+                starts.push(i + 1);
+            }
+        }
+        LineIndex { starts, len: src.len() }
+    }
+
+    /// 1-based line and 1-based UTF-8 byte column of a byte offset.
+    pub(crate) fn line_col(&self, offset: usize) -> (usize, usize) {
+        let offset = offset.min(self.len);
+        let idx = self.starts.partition_point(|&s| s <= offset) - 1;
+        (idx + 1, offset - self.starts[idx] + 1)
+    }
+}
+
 impl Diagnostic {
-    pub(crate) fn new(src: &str, code: Code, span: Range<usize>, message: impl Into<String>, help: impl Into<String>) -> Self {
-        let before = &src.as_bytes()[..span.start.min(src.len())];
-        let line = 1 + before.iter().filter(|&&b| b == b'\n').count();
-        let line_start = before.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    pub(crate) fn new(lines: &LineIndex, code: Code, span: Range<usize>, message: impl Into<String>, help: impl Into<String>) -> Self {
+        let (line, column) = lines.line_col(span.start);
         Diagnostic {
             code,
             severity: code.severity(),
             span,
             line,
-            column: before.len() - line_start + 1,
+            column,
             message: message.into(),
             help: help.into(),
         }

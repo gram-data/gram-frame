@@ -10,7 +10,7 @@
 //!    containment cycles, then derive classes members-first and report class conflicts.
 //! 5. **Number.** Assign handles (ADR-001 2.2) and build the table.
 
-use crate::diagnostic::{Code, Diagnostic};
+use crate::diagnostic::{Code, Diagnostic, LineIndex};
 use crate::frame::{derive_class, Class, Frame, Row, Shape};
 use crate::provenance::{Arrow, ArrowFamily, Direction, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling};
 use crate::value::{key_name, lower_value, name_text, text, ValueError};
@@ -45,7 +45,7 @@ pub fn lower(src: &str) -> Lowering {
     let tree = parser.parse(src, None).expect("parsing without a timeout always finishes");
     let root = tree.root_node();
 
-    let mut doc = Doc { src, defs: Vec::new(), node_refs: Vec::new(), bare_refs: Vec::new(), diags: Vec::new() };
+    let mut doc = Doc { src, lines: None, defs: Vec::new(), node_refs: Vec::new(), bare_refs: Vec::new(), diags: Vec::new() };
     syntax_diagnostics(&mut doc, root);
     doc.collect(root);
     doc.finish()
@@ -178,6 +178,7 @@ fn arrow_of(src: &str, n: Node<'_>) -> Arrow {
 
 struct Doc<'s> {
     src: &'s str,
+    lines: Option<LineIndex>,
     defs: Vec<Def>,
     node_refs: Vec<Ref>,
     bare_refs: Vec<Ref>,
@@ -215,14 +216,19 @@ fn bad(n: Node<'_>) -> bool {
 }
 
 impl<'s> Doc<'s> {
+    fn line_index(&mut self) -> &LineIndex {
+        let src = self.src;
+        self.lines.get_or_insert_with(|| LineIndex::new(src))
+    }
+
     fn report(&mut self, code: Code, span: Range<usize>, message: impl Into<String>, help: impl Into<String>) {
-        let d = Diagnostic::new(self.src, code, span, message, help);
+        let d = Diagnostic::new(self.line_index(), code, span, message, help);
         self.diags.push(d);
     }
 
     /// The line, from 1, that holds a byte offset.
-    fn line_of(&self, offset: usize) -> usize {
-        1 + self.src.as_bytes()[..offset.min(self.src.len())].iter().filter(|&&b| b == b'\n').count()
+    fn line_of(&mut self, offset: usize) -> usize {
+        self.line_index().line_col(offset).0
     }
 
     // ---- step 1: collect --------------------------------------------------------------------
@@ -743,8 +749,9 @@ impl<'s> Doc<'s> {
         }
 
         // Step 4a/4b: cascade drops, then break containment cycles, until stable.
+        let dependents = build_dependents(&mt);
         let post = loop {
-            cascade(&mt, &mut alive);
+            cascade(&mt, &dependents, &mut alive);
             let (post, cycles) = depth_first(&mt, &alive);
             if cycles.is_empty() {
                 break post;
@@ -911,24 +918,36 @@ impl<'s> Doc<'s> {
     }
 }
 
-/// Drop every row with a member that is dropped or unresolved, until nothing changes.
-fn cascade(mt: &[Vec<Target>], alive: &mut [bool]) {
-    loop {
-        let mut changed = false;
-        for d in 0..mt.len() {
-            if alive[d]
-                && mt[d].iter().any(|&t| match t {
-                    Target::None => true,
-                    Target::Def(i) => !alive[i],
-                    Target::Implicit(_) => false,
-                })
-            {
-                alive[d] = false;
-                changed = true;
+/// Reverse-dependency adjacency list: `dependents[m]` holds every row that has `Def(m)` as a member.
+fn build_dependents(mt: &[Vec<Target>]) -> Vec<Vec<usize>> {
+    let mut dependents = vec![Vec::new(); mt.len()];
+    for (d, members) in mt.iter().enumerate() {
+        for &t in members {
+            if let Target::Def(m) = t {
+                dependents[m].push(d);
             }
         }
-        if !changed {
-            return;
+    }
+    dependents
+}
+
+/// Drop every row with a member that is dropped or unresolved, in O(N + E) time.
+fn cascade(mt: &[Vec<Target>], dependents: &[Vec<usize>], alive: &mut [bool]) {
+    let mut queue: Vec<usize> = Vec::new();
+    for d in 0..mt.len() {
+        if !alive[d] {
+            queue.push(d);
+        } else if mt[d].iter().any(|&t| matches!(t, Target::None)) {
+            alive[d] = false;
+            queue.push(d);
+        }
+    }
+    while let Some(dead) = queue.pop() {
+        for &owner in &dependents[dead] {
+            if alive[owner] {
+                alive[owner] = false;
+                queue.push(owner);
+            }
         }
     }
 }

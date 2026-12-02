@@ -1,7 +1,7 @@
 //! The frame: a flat table with one row per element (ADR-001).
 
 use gram_value::Map;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 /// A row's handle: its 0-based position in the table.
@@ -102,15 +102,28 @@ pub enum Violation {
 }
 
 /// A flat table of elements. Row `n` is the row with handle `n`.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Frame {
     rows: Vec<Row>,
+    by_id: HashMap<String, Handle>,
+}
+
+impl PartialEq for Frame {
+    fn eq(&self, other: &Self) -> bool {
+        self.rows == other.rows
+    }
 }
 
 impl Frame {
     /// A frame holding `rows`, in handle order. Nothing is checked; see [`Frame::validate`].
     pub fn from_rows(rows: Vec<Row>) -> Self {
-        Frame { rows }
+        let mut by_id = HashMap::with_capacity(rows.len());
+        for (i, row) in rows.iter().enumerate() {
+            if let Some(id) = &row.id {
+                by_id.entry(id.clone()).or_insert(i as Handle);
+            }
+        }
+        Frame { rows, by_id }
     }
 
     /// The rows, in handle order.
@@ -125,7 +138,7 @@ impl Frame {
 
     /// The handle of the row with an identifier.
     pub fn handle_of(&self, id: &str) -> Option<Handle> {
-        self.rows.iter().position(|r| r.id.as_deref() == Some(id)).map(|i| i as Handle)
+        self.by_id.get(id).copied()
     }
 
     /// Check the invariants of ADR-001 2.4 and return every violation; an empty list means well-formed.
