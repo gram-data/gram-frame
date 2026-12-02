@@ -1,0 +1,1 @@
+(case:Case {name: "A standalone bare node restates a composite pattern without error", features: []})

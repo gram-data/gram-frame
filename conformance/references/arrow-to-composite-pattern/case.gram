@@ -1,0 +1,1 @@
+(case:Case {name: "An arrow endpoint may reference a composite pattern", features: [subject-pattern]})

@@ -11,7 +11,7 @@
 //! 5. **Number.** Assign handles (ADR-001 2.2) and build the table.
 
 use crate::diagnostic::{Code, Diagnostic, LineIndex};
-use crate::frame::{derive_class, Class, Frame, Row, Shape};
+use crate::frame::{Frame, Row};
 use crate::provenance::{Arrow, ArrowFamily, Direction, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling};
 use crate::value::{key_name, lower_value, name_text, text, ValueError};
 use gram_value::{Map, Value};
@@ -105,6 +105,7 @@ struct DefProv {
     id_span: Option<Range<usize>>,
     arrow: Option<Arrow>,
     label_seps: Vec<LabelSep>,
+    label_sep_spans: Vec<Range<usize>>,
     label_spans: Vec<Range<usize>>,
     doc_comment: Option<Range<usize>>,
     props: Vec<RawProp>,
@@ -113,6 +114,8 @@ struct DefProv {
 struct RawProp {
     key: String,
     key_span: Range<usize>,
+    sep: LabelSep,
+    sep_span: Range<usize>,
     value_span: Range<usize>,
     value_node_kind: String,
 }
@@ -124,6 +127,7 @@ struct Subject {
     props: Option<Map>,
     id_span: Option<Range<usize>>,
     label_seps: Vec<LabelSep>,
+    label_sep_spans: Vec<Range<usize>>,
     label_spans: Vec<Range<usize>>,
     raw_props: Vec<RawProp>,
     /// A record was written, even an empty one.
@@ -138,13 +142,15 @@ impl Subject {
 
     /// A subject with no identifier, labels or properties.
     fn anonymous(props: Option<Map>) -> Self {
-        Subject { id: None, labels: Vec::new(), props, id_span: None, label_seps: Vec::new(), label_spans: Vec::new(), raw_props: Vec::new(), has_record: false }
+        Subject { id: None, labels: Vec::new(), props, id_span: None, label_seps: Vec::new(), label_sep_spans: Vec::new(), label_spans: Vec::new(), raw_props: Vec::new(), has_record: false }
     }
 }
 
 struct Item<'a> {
     key: String,
     key_span: Range<usize>,
+    sep: LabelSep,
+    sep_span: Range<usize>,
     value: Node<'a>,
     span: Range<usize>,
 }
@@ -173,7 +179,7 @@ fn arrow_of(src: &str, n: Node<'_>) -> Arrow {
         Some('~') => ArrowFamily::Squiggle,
         _ => ArrowFamily::Single,
     };
-    Arrow { family, direction }
+    Arrow { family, direction, span: n.byte_range() }
 }
 
 struct Doc<'s> {
@@ -277,6 +283,7 @@ impl<'s> Doc<'s> {
             id_span: s.id_span,
             arrow: None,
             label_seps: s.label_seps,
+            label_sep_spans: s.label_sep_spans,
             label_spans: s.label_spans,
             doc_comment: None,
             props: s.raw_props,
@@ -290,17 +297,26 @@ impl<'s> Doc<'s> {
         let id = id_node.map(|i| name_text(self.src, i));
         let mut labels = Vec::new();
         let mut label_seps = Vec::new();
+        let mut label_sep_spans = Vec::new();
         let mut label_spans = Vec::new();
         if let Some(l) = n.child_by_field_name("labels") {
             let mut sep = LabelSep::Single;
+            let mut sep_span = l.start_byte()..l.start_byte();
             let mut c = l.walk();
             for k in l.children(&mut c) {
                 match k.kind() {
-                    ":" => sep = LabelSep::Single,
-                    "::" => sep = LabelSep::Double,
+                    ":" => {
+                        sep = LabelSep::Single;
+                        sep_span = k.byte_range();
+                    }
+                    "::" => {
+                        sep = LabelSep::Double;
+                        sep_span = k.byte_range();
+                    }
                     "symbol" | "quoted_name" => {
                         labels.push(name_text(self.src, k));
                         label_seps.push(sep);
+                        label_sep_spans.push(sep_span.clone());
                         label_spans.push(k.byte_range());
                     }
                     _ => {}
@@ -314,7 +330,7 @@ impl<'s> Doc<'s> {
         }
         items.extend(extra);
         let (props, raw_props) = self.props(items);
-        Subject { id, labels, props, id_span: id_node.map(|i| i.byte_range()), label_seps, label_spans, raw_props, has_record: record.is_some() }
+        Subject { id, labels, props, id_span: id_node.map(|i| i.byte_range()), label_seps, label_sep_spans, label_spans, raw_props, has_record: record.is_some() }
     }
 
     /// The entries of a record node.
@@ -326,7 +342,23 @@ impl<'s> Doc<'s> {
                 continue;
             }
             if let (Some(k), Some(v)) = (p.child_by_field_name("key"), p.child_by_field_name("value")) {
-                items.push(Item { key: key_name(self.src, k), key_span: k.byte_range(), value: v, span: p.byte_range() });
+                let mut sep = LabelSep::Single;
+                let mut sep_span = k.end_byte()..k.end_byte();
+                let mut pc = p.walk();
+                for ch in p.children(&mut pc) {
+                    match ch.kind() {
+                        ":" => {
+                            sep = LabelSep::Single;
+                            sep_span = ch.byte_range();
+                        }
+                        "::" => {
+                            sep = LabelSep::Double;
+                            sep_span = ch.byte_range();
+                        }
+                        _ => {}
+                    }
+                }
+                items.push(Item { key: key_name(self.src, k), key_span: k.byte_range(), sep, sep_span, value: v, span: p.byte_range() });
             }
         }
         items
@@ -359,6 +391,8 @@ impl<'s> Doc<'s> {
                     raw.push(RawProp {
                         key: item.key.clone(),
                         key_span: item.key_span,
+                        sep: item.sep,
+                        sep_span: item.sep_span,
                         value_span: item.value.byte_range(),
                         value_node_kind: item.value.kind().to_string(),
                     });
@@ -466,6 +500,8 @@ impl<'s> Doc<'s> {
                         extra.push(Item {
                             key: text(self.src, k).to_string(),
                             key_span: k.byte_range(),
+                            sep: LabelSep::Single,
+                            sep_span: k.end_byte()..k.end_byte(),
                             value: v,
                             span: a.byte_range(),
                         });
@@ -627,7 +663,6 @@ impl<'s> Doc<'s> {
         // Settle identifier-only appearances. One that finds a definition restates it; with none, the first
         // becomes the definition and the rest restate it.
         let mut alias: Vec<Option<usize>> = vec![None; n];
-        let mut node_restate: Vec<(usize, usize)> = Vec::new();
         let mut arrow_restate: Vec<(usize, usize)> = Vec::new();
         for &d in &weak_defs {
             let id = self.defs[d].id.clone().expect("a weak appearance has an identifier");
@@ -638,9 +673,8 @@ impl<'s> Doc<'s> {
                 Some(&orig) if self.defs[d].members.is_empty() => {
                     alive[d] = false;
                     alias[d] = Some(orig);
-                    node_restate.push((d, orig));
                 }
-                // An arrow restates a relationship, so its endpoints are compared once they are resolved.
+                // An arrow restates a pattern, so its endpoints are compared once they are resolved.
                 Some(&orig) => arrow_restate.push((d, orig)),
             }
         }
@@ -748,13 +782,13 @@ impl<'s> Doc<'s> {
             }
         }
 
-        // Step 4a/4b: cascade drops, then break containment cycles, until stable.
+        // Step 4: cascade drops, then break containment cycles, until stable.
         let dependents = build_dependents(&mt);
-        let post = loop {
+        loop {
             cascade(&mt, &dependents, &mut alive);
-            let (post, cycles) = depth_first(&mt, &alive);
+            let (_post, cycles) = depth_first(&mt, &alive);
             if cycles.is_empty() {
-                break post;
+                break;
             }
             // Report each cycle at the row on it that comes last in definition order, so the choice does not
             // depend on where a traversal entered the cycle.
@@ -774,67 +808,6 @@ impl<'s> Doc<'s> {
                 for m in members {
                     alive[m] = false;
                 }
-            }
-        };
-
-        // Step 4c: classes, members first.
-        // Keys: a definition index, or `n + j` for implicit node `j`.
-        let mut class: Vec<Option<Class>> = vec![None; n];
-        let mut ends: Vec<[usize; 2]> = vec![[0, 0]; n];
-        for &d in &post {
-            if !alive[d] {
-                continue;
-            }
-            if d == 0 {
-                class[0] = Some(Class::Frame);
-                continue;
-            }
-            let mut shapes: Vec<Shape<usize>> = Vec::new();
-            let mut dead = false;
-            for (mi, &t) in mt[d].iter().enumerate() {
-                let (k, cls, e) = match t {
-                    Target::None => {
-                        dead = true;
-                        break;
-                    }
-                    Target::Def(i) if !alive[i] => {
-                        dead = true;
-                        break;
-                    }
-                    Target::Def(i) => (i, class[i].expect("members are classified first"), ends[i]),
-                    Target::Implicit(j) => (n + j, Class::Node, [n + j, n + j]),
-                };
-                if let Member::NodeRef(r) = self.defs[d].members[mi] {
-                    if cls != Class::Node {
-                        let span = self.node_refs[r].span.clone();
-                        let id = self.node_refs[r].id.clone();
-                        let help = format!("({id}) can only refer to a node, and {id:?} is a {cls}. Name a node here, or write {id:?} without parentheses where a {cls} is allowed.");
-                        self.report(Code::ClassConflict, span, format!("{id:?} is a {cls}, not a node"), help);
-                        dead = true;
-                        continue;
-                    }
-                }
-                shapes.push(Shape { key: k, class: cls, ends: e });
-            }
-            if dead {
-                alive[d] = false;
-                continue;
-            }
-            let c = derive_class(&shapes);
-            if c == Class::Relationship {
-                ends[d] = [shapes[0].key, shapes[1].key];
-            }
-            class[d] = Some(c);
-        }
-
-        // A bare node that restates a row which is not a node.
-        for &(d, orig) in &node_restate {
-            if alive[orig] && class[orig].is_some_and(|c| c != Class::Node) {
-                let span = self.defs[d].span.clone();
-                let id = self.defs[d].id.clone().unwrap_or_default();
-                let cls = class[orig].expect("checked above");
-                let help = format!("A node pattern can only refer to a node, and {id:?} is a {cls}. Use a different identifier for the node, or refer to the {cls} without parentheses.");
-                self.report(Code::ClassConflict, span, format!("{id:?} is a {cls}, not a node"), help);
             }
         }
 
@@ -868,6 +841,7 @@ impl<'s> Doc<'s> {
                     id_span: None,
                     arrow: None,
                     label_seps: Vec::new(),
+                    label_sep_spans: Vec::new(),
                     label_spans: Vec::new(),
                     doc_comment: None,
                     props: Vec::new(),
@@ -878,6 +852,8 @@ impl<'s> Doc<'s> {
                     row,
                     key: rp.key,
                     key_span: rp.key_span,
+                    sep: rp.sep,
+                    sep_span: rp.sep_span,
                     value_span: rp.value_span,
                     value_node_kind: rp.value_node_kind,
                 });
@@ -888,12 +864,12 @@ impl<'s> Doc<'s> {
                 id_span: p.id_span,
                 arrow: p.arrow,
                 label_seps: p.label_seps,
+                label_sep_spans: p.label_sep_spans,
                 label_spans: p.label_spans,
                 doc_comment: p.doc_comment,
             });
             rows.push(Row {
                 id: def.id.take(),
-                class: class[d].expect("a surviving row has a class"),
                 labels: std::mem::take(&mut def.labels),
                 props: def.props.take().unwrap_or_default(),
                 members: mt[d].iter().map(|&t| target_handle(t)).collect(),
@@ -906,10 +882,11 @@ impl<'s> Doc<'s> {
                 id_span: Some(id_span),
                 arrow: None,
                 label_seps: Vec::new(),
+                label_sep_spans: Vec::new(),
                 label_spans: Vec::new(),
                 doc_comment: None,
             });
-            rows.push(Row { id: Some(id), class: Class::Node, labels: Vec::new(), props: Map::default(), members: Vec::new() });
+            rows.push(Row { id: Some(id), labels: Vec::new(), props: Map::default(), members: Vec::new() });
         }
 
         let mut diagnostics = self.diags;

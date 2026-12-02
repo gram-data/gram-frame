@@ -1,1 +1,0 @@
-(case:Case {name: "The conflict is the same when the definition comes after the reference", features: [subject-pattern]})

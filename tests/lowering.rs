@@ -1,14 +1,15 @@
 //! Tests for ADR-001 (table and handles), ADR-002 (resolution and lowering) and ADR-003 (diagnostics).
 
-use gram_frame::{lower, Class, Frame, Row, Severity, Violation};
+use gram_frame::{classify, lower, Frame, GraphClass, Row, Severity, Violation};
 use gram_value::Value;
 
-/// One line per element row: `handle class id [members]`. The frame row (row 0) is left out and the other rows
-/// are numbered from 0, so each expectation reads as the elements of the document. The frame row has its own
-/// tests below.
+/// One line per element row: `handle derived_class id [members]`. The frame row (row 0) is left out and the
+/// other rows are numbered from 0, so each expectation reads as the elements of the document. The frame row
+/// has its own tests below.
 fn table(src: &str) -> Vec<String> {
     let out = lower(src);
     assert_eq!(out.frame.validate(), vec![], "frame of {src:?} violates its invariants");
+    let classes = classify(&out.frame);
     out.frame
         .rows()
         .iter()
@@ -16,7 +17,7 @@ fn table(src: &str) -> Vec<String> {
         .skip(1)
         .map(|(i, r)| {
             let members: Vec<String> = r.members.iter().map(|m| (m - 1).to_string()).collect();
-            format!("{} {} {} [{}]", i - 1, r.class, r.id.as_deref().unwrap_or("-"), members.join(","))
+            format!("{} {} {} [{}]", i - 1, classes[i], r.id.as_deref().unwrap_or("-"), members.join(","))
         })
         .collect()
 }
@@ -48,7 +49,7 @@ fn row_carries_subject_columns() {
     assert!(out.diagnostics.is_empty());
     let row = &out.frame.rows()[1];
     assert_eq!(row.id.as_deref(), Some("a"));
-    assert_eq!(row.class, Class::Node);
+    assert_eq!(classify(&out.frame)[1], GraphClass::Node);
     assert_eq!(row.labels, ["Person", "Admin"]);
     assert_eq!(row.props.get("name"), Some(&Value::string("Ada")));
     assert_eq!(row.props.get("age"), Some(&Value::integer(36)));
@@ -206,7 +207,8 @@ fn a_restating_hop_in_a_path_is_the_relationship_it_restates() {
     let src = "(a:A)-[r1:R]->(b:B)\n(a)-[r1]->(b)-[r2:S]->(c:C)";
     assert!(diags(src).is_empty(), "{:?}", diags(src));
     let out = lower(src);
-    let path = out.frame.rows().iter().position(|r| r.class == Class::Path).unwrap();
+    let classes = classify(&out.frame);
+    let path = classes.iter().position(|&c| c == GraphClass::Path).unwrap();
     let r1 = out.frame.handle_of("r1").unwrap();
     let r2 = out.frame.handle_of("r2").unwrap();
     assert_eq!(out.frame.rows()[path].members, [r1, r2]);
@@ -234,7 +236,7 @@ fn unresolved_node_reference_warns_and_creates_a_node() {
     assert_eq!(d.severity, Severity::Warning);
     assert_eq!(&"(a:A)-[:R]->(b)"[d.span.clone()], "(b)");
     assert_eq!(out.frame.rows()[3].id.as_deref(), Some("b"));
-    assert_eq!(out.frame.rows()[3].class, Class::Node);
+    assert_eq!(classify(&out.frame)[3], GraphClass::Node);
 }
 
 #[test]
@@ -252,8 +254,8 @@ fn first_definition_wins_whether_or_not_it_repeats_exactly() {
 
 #[test]
 fn definition_after_relationship_with_same_identifier_is_a_duplicate() {
-    // A bare node restating a relationship is a class conflict; a definition of it is a duplicate.
-    assert_eq!(codes("()-[r:R]->()\n(r)"), ["class-conflict"]);
+    // A bare node restates a composite pattern without error; a definition of it is a duplicate.
+    assert!(codes("()-[r:R]->()\n(r)").is_empty());
     assert_eq!(codes("()-[r:R]->()\n(r:N)"), ["duplicate-definition"]);
     assert_eq!(codes("(a:N)\n[a | x, y]"), ["duplicate-definition"]);
 }
@@ -280,8 +282,9 @@ fn bare_member_resolves_to_any_class() {
     let out = lower(src);
     let p = out.frame.handle_of("p").unwrap();
     let q = out.frame.handle_of("q").unwrap();
-    assert_eq!(out.frame.row(p).unwrap().class, Class::SubGraph);
-    assert_eq!(out.frame.row(q).unwrap().class, Class::SubGraph);
+    let classes = classify(&out.frame);
+    assert_eq!(classes[p as usize], GraphClass::SubGraph);
+    assert_eq!(classes[q as usize], GraphClass::SubGraph);
 }
 
 #[test]
@@ -290,30 +293,26 @@ fn bare_member_can_name_an_implicit_node() {
     assert_eq!(codes(src), ["unresolved-reference"]);
     let out = lower(src);
     let g = out.frame.handle_of("g").unwrap();
-    assert_eq!(out.frame.row(g).unwrap().class, Class::Relationship);
+    assert_eq!(classify(&out.frame)[g as usize], GraphClass::Relationship);
 }
 
 #[test]
-fn node_reference_to_a_non_node_is_a_class_conflict() {
+fn arrow_endpoint_may_reference_a_composite_pattern() {
     let src = "(x:N) (y:N) [p | x, y]\n(z:N)-[:R]->(p)";
     let out = lower(src);
-    let d: Vec<_> = out.diagnostics.iter().map(|d| (d.code.as_str(), &src[d.span.clone()])).collect();
-    assert_eq!(d, [("class-conflict", "(p)")]);
-    // The relationship that holds the bad reference is dropped.
-    assert!(out.frame.rows().iter().all(|r| r.class != Class::Path));
-    assert_eq!(out.frame.rows().iter().filter(|r| r.class == Class::Relationship).count(), 1);
-    assert_eq!(out.frame.handle_of("z").map(|h| out.frame.row(h).unwrap().class), Some(Class::Node));
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let classes = classify(&out.frame);
+    // The arrow from `z` (0 members) to `p` (2 members) is a sub-graph in the derived graph view.
+    assert_eq!(classes[4], GraphClass::SubGraph);
+    assert_eq!(out.frame.rows()[4].members, [5, 3]);
 }
 
 #[test]
-fn class_conflict_in_either_order() {
-    // The reference comes first; the definition of a non-node comes later.
-    assert_eq!(codes("(z:N)-[:R]->(p)\n(x:N) (y:N) [p | x, y]"), ["class-conflict"]);
-}
-
-#[test]
-fn duplicate_definition_wins_over_class_conflict() {
-    assert_eq!(codes("(a:N)\n[a | a]"), ["duplicate-definition"]);
+fn arrow_endpoint_may_forward_reference_a_composite_pattern() {
+    let src = "(z:N)-[:R]->(p)\n(x:N) (y:N) [p | x, y]";
+    let out = lower(src);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert_eq!(classify(&out.frame)[1], GraphClass::SubGraph);
 }
 
 #[test]
@@ -386,7 +385,7 @@ fn bracket_with_non_node_members_is_a_sub_graph() {
     let src = "(a:N)\n(b:N)\n(c:N)\n[g | a, b, c]";
     assert_eq!(table(src)[3], "3 sub-graph g [0,1,2]");
     let src = "(a:N) (b:N) [r | a, b] [s | a, b]\n[g | r, s]";
-    assert_eq!(lower(src).frame.rows().last().unwrap().class, Class::Path);
+    assert_eq!(*classify(&lower(src).frame).last().unwrap(), GraphClass::Path);
 }
 
 #[test]
@@ -420,7 +419,7 @@ fn walk_is_connected_whatever_the_arrows() {
     ] {
         let out = lower(src);
         assert!(out.diagnostics.is_empty(), "{src}");
-        assert_eq!(out.frame.rows()[1].class, Class::Path, "{src}");
+        assert_eq!(classify(&out.frame)[1], GraphClass::Path, "{src}");
     }
 }
 
@@ -429,7 +428,7 @@ fn collection_of_unconnected_relationships_is_a_sub_graph() {
     let src = "(a:N)-[r1:R]->(b:N)\n(c:N)-[r2:R]->(d:N)\n[p | r1, r2]";
     assert!(diags(src).is_empty());
     let out = lower(src);
-    assert_eq!(out.frame.row(out.frame.handle_of("p").unwrap()).unwrap().class, Class::SubGraph);
+    assert_eq!(classify(&out.frame)[out.frame.handle_of("p").unwrap() as usize], GraphClass::SubGraph);
 }
 
 #[test]
@@ -437,7 +436,7 @@ fn collection_of_connected_relationships_is_a_path() {
     let src = "(a:N)-[r1:R]->(b:N)\n(b)-[r2:R]->(c:N)\n[p | r1, r2]";
     let out = lower(src);
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    assert_eq!(out.frame.row(out.frame.handle_of("p").unwrap()).unwrap().class, Class::Path);
+    assert_eq!(classify(&out.frame)[out.frame.handle_of("p").unwrap() as usize], GraphClass::Path);
 }
 
 #[test]
@@ -445,7 +444,7 @@ fn annotation_is_a_row_with_one_member() {
     let out = lower("@k(1) (a:N)");
     assert!(out.diagnostics.is_empty());
     let rows = out.frame.rows();
-    assert_eq!(rows[1].class, Class::Annotation);
+    assert_eq!(classify(&out.frame)[1], GraphClass::Annotation);
     assert_eq!(rows[1].id, None);
     assert_eq!(rows[1].props.get("k"), Some(&Value::integer(1)));
     assert_eq!(rows[1].members, [2]);
@@ -456,7 +455,7 @@ fn annotation_is_a_row_with_one_member() {
 fn several_annotations_make_one_record() {
     let out = lower("@a(1) @b(2) (n:N)");
     let rows = out.frame.rows();
-    assert_eq!(rows.iter().filter(|r| r.class == Class::Annotation).count(), 1);
+    assert_eq!(classify(&out.frame).iter().filter(|&&c| c == GraphClass::Annotation).count(), 1);
     assert_eq!(rows[1].props.len(), 2);
     assert_eq!(codes("@a(1) @a(2) (n:N)"), ["duplicate-key"]);
 }
@@ -477,7 +476,7 @@ fn annotation_target_follows_the_reference_rule() {
     assert_eq!(codes(src), ["unresolved-reference"]);
     assert_eq!(table(src), ["0 annotation - [1]", "1 node a []"]);
     // Annotating a relationship.
-    assert_eq!(lower("@k(1) (a:N)-[:R]->(b:N)").frame.rows()[2].class, Class::Relationship);
+    assert_eq!(classify(&lower("@k(1) (a:N)-[:R]->(b:N)").frame)[2], GraphClass::Relationship);
 }
 
 #[test]
@@ -485,8 +484,9 @@ fn nested_subject_patterns_lower_in_order() {
     let src = "[outer:O | (a:N), [inner:I | (b:N)], (c:N)-[:R]->(d:N)]";
     let out = lower(src);
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    let o = out.frame.row(out.frame.handle_of("outer").unwrap()).unwrap();
-    assert_eq!(o.class, Class::SubGraph);
+    let h = out.frame.handle_of("outer").unwrap();
+    let o = out.frame.row(h).unwrap();
+    assert_eq!(classify(&out.frame)[h as usize], GraphClass::SubGraph);
     assert_eq!(o.members.len(), 3);
 }
 
@@ -553,56 +553,42 @@ fn quoted_and_integer_identifiers() {
 
 // ---- ADR-001: invariants ----------------------------------------------------------------------
 
-fn row(id: Option<&str>, class: Class, members: &[u32]) -> Row {
-    Row { id: id.map(str::to_string), class, labels: vec![], props: Default::default(), members: members.to_vec() }
+fn row(id: Option<&str>, members: &[u32]) -> Row {
+    Row { id: id.map(str::to_string), labels: vec![], props: Default::default(), members: members.to_vec() }
 }
 
 fn frame_row() -> Row {
-    row(None, Class::Frame, &[])
+    row(None, &[])
 }
 
 #[test]
 fn validate_accepts_a_well_formed_table() {
     let f = Frame::from_rows(vec![
         frame_row(),
-        row(Some("r"), Class::Relationship, &[2, 3]),
-        row(Some("a"), Class::Node, &[]),
-        row(Some("b"), Class::Node, &[]),
+        row(Some("r"), &[2, 3]),
+        row(Some("a"), &[]),
+        row(Some("b"), &[]),
     ]);
     assert_eq!(f.validate(), vec![]);
 }
 
 #[test]
 fn validate_reports_each_invariant() {
-    let dup = Frame::from_rows(vec![frame_row(), row(Some("a"), Class::Node, &[]), row(Some("a"), Class::Node, &[])]);
+    let dup = Frame::from_rows(vec![frame_row(), row(Some("a"), &[]), row(Some("a"), &[])]);
     assert_eq!(dup.validate(), vec![Violation::DuplicateId { id: "a".into() }]);
 
-    let range = Frame::from_rows(vec![frame_row(), row(None, Class::Annotation, &[5])]);
+    let range = Frame::from_rows(vec![frame_row(), row(None, &[5])]);
     assert_eq!(range.validate(), vec![Violation::MemberOutOfRange { row: 1, member: 5 }]);
 
-    let cycle = Frame::from_rows(vec![frame_row(), row(None, Class::Annotation, &[2]), row(None, Class::Annotation, &[1])]);
+    let cycle = Frame::from_rows(vec![frame_row(), row(None, &[2]), row(None, &[1])]);
     assert!(matches!(cycle.validate()[0], Violation::Cycle { .. }));
-
-    let mismatch = Frame::from_rows(vec![frame_row(), row(None, Class::Relationship, &[2]), row(None, Class::Node, &[])]);
-    assert_eq!(
-        mismatch.validate(),
-        vec![Violation::ClassMismatch { row: 1, stored: Class::Relationship, derived: Class::Annotation }]
-    );
 }
 
 #[test]
-fn validate_requires_exactly_the_frame_row_first_and_empty() {
+fn validate_requires_a_frame_row_with_no_members() {
     assert_eq!(Frame::from_rows(vec![]).validate(), vec![Violation::MissingFrameRow]);
     assert_eq!(
-        Frame::from_rows(vec![row(None, Class::Node, &[])]).validate(),
-        vec![Violation::MissingFrameRow]
-    );
-    assert_eq!(
-        Frame::from_rows(vec![frame_row(), frame_row()]).validate(),
-        vec![Violation::StrayFrameRow { row: 1 }]
-    );
-    assert_eq!(
-        Frame::from_rows(vec![row(None, Class::Frame, &[1]), row(None, Class::Node, &[])]).validate(),
+        Frame::from_rows(vec![row(None, &[1]), row(None, &[])]).validate(),
         vec![Violation::FrameRowHasMembers]
     );
 }
@@ -638,9 +624,10 @@ fn every_frame_starts_with_the_frame_row() {
     for src in ["", "(a:N)", "()-[:R]->()", "@k(1) (a:N)", "(a)-[:R]->(b)"] {
         let out = lower(src);
         let row = &out.frame.rows()[0];
-        assert_eq!(row.class, Class::Frame, "{src:?}");
+        let classes = classify(&out.frame);
+        assert_eq!(classes[0], GraphClass::Frame, "{src:?}");
         assert_eq!((row.id.as_deref(), row.labels.len(), row.members.len()), (None, 0, 0), "{src:?}");
-        assert_eq!(out.frame.rows().iter().filter(|r| r.class == Class::Frame).count(), 1);
+        assert_eq!(classes.iter().filter(|&&c| c == GraphClass::Frame).count(), 1);
     }
 }
 
@@ -656,7 +643,7 @@ fn an_empty_document_is_one_row_with_an_empty_record() {
 fn the_frame_class_is_not_derived_from_the_statements() {
     // One statement would be an annotation, two nodes a relationship, and connected relationships a path.
     for src in ["(a:N)", "(a:N)\n(b:N)", "(a:N)-[r:R]->(b:N)\n(b)-[s:R]->(c:N)"] {
-        assert_eq!(lower(src).frame.rows()[0].class, Class::Frame, "{src:?}");
+        assert_eq!(classify(&lower(src).frame)[0], GraphClass::Frame, "{src:?}");
     }
 }
 
@@ -704,7 +691,7 @@ fn a_header_with_a_syntax_error_gives_an_empty_record() {
 #[test]
 fn the_frame_row_is_never_dropped() {
     for src in ["[a | a]", "(a {k: 1, k: 2})", "(a", "[p | missing]"] {
-        assert_eq!(lower(src).frame.rows()[0].class, Class::Frame, "{src:?}");
+        assert_eq!(classify(&lower(src).frame)[0], GraphClass::Frame, "{src:?}");
     }
 }
 

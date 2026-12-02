@@ -74,12 +74,14 @@ pub enum Direction {
 }
 
 /// The arrow of a relationship written in arrow form.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arrow {
     /// The body character.
     pub family: ArrowFamily,
     /// The direction.
     pub direction: Direction,
+    /// The byte span of the arrow token itself (distinct from `RowProvenance::span`, which covers the hop).
+    pub span: Range<usize>,
 }
 
 /// The separator written before a label.
@@ -105,6 +107,8 @@ pub struct RowProvenance {
     pub arrow: Option<Arrow>,
     /// The separator before each label, parallel to the row's `labels`.
     pub label_seps: Vec<LabelSep>,
+    /// The byte span of each label separator (`:` or `::`), parallel to `label_seps`.
+    pub label_sep_spans: Vec<Range<usize>>,
     /// The text of each label, parallel to the row's `labels`.
     pub label_spans: Vec<Range<usize>>,
     /// The doc comment (`/** ... */`) written immediately before the element, with nothing between.
@@ -122,6 +126,10 @@ pub struct PropProvenance {
     pub key: String,
     /// The text of the key.
     pub key_span: Range<usize>,
+    /// The separator (`:` or `::`) between the key and value.
+    pub sep: LabelSep,
+    /// The byte span of the separator token (empty for `@k(v)` property annotations).
+    pub sep_span: Range<usize>,
     /// The text of the value.
     pub value_span: Range<usize>,
     /// The `tree-sitter-gram` node kind the value was lowered from, such as `octal` or `string_literal`.

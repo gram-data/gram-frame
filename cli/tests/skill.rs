@@ -207,7 +207,7 @@ fn the_skill_mentions_every_diagnostic_code() {
             _ => Vec::new(),
         })
         .collect();
-    assert!(codes.len() >= 10, "found {codes:?}");
+    assert!(codes.len() >= 9, "found {codes:?}");
     let skill = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("skills/gram-frame/SKILL.md")).unwrap();
     for code in codes {
         assert!(skill.contains(&format!("`{code}`")), "SKILL.md does not mention `{code}`");

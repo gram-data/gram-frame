@@ -37,9 +37,8 @@ When an identifier is defined a second time by an appearance that carries conten
 
 Weak definitions are settled once every definition that carries content has been entered:
 
-- When an identifier already has a definition, a weak definition restates it. A bare node or bracket restatement adds nothing and takes no row. A bare arrow restatement is compared once its endpoints are resolved: if its member targets equal those of the relationship it restates, in member order, it stands for that relationship (a path that contains it takes the original as its member). Otherwise it reports `endpoint-conflict` and is dropped. An arrow that restates an identifier defined as a node also reports `endpoint-conflict`.
+- When an identifier already has a definition, a weak definition restates it. A bare node or bracket restatement adds nothing and takes no row, regardless of the target's member count. A bare arrow restatement is compared once its endpoints are resolved: if its member targets equal those of the pattern it restates, in member order, it stands for that pattern (a path that contains it takes the original as its member). Otherwise it reports `endpoint-conflict` and is dropped. An arrow that restates a 0-member pattern also reports `endpoint-conflict`.
 - When an identifier has no definition, the first weak definition becomes the definition, at its own position and with no warning, and later ones restate it.
-- A bare top-level node that restates a row whose class is not `node` reports `class-conflict` after classes are derived.
 
 Then, for each reference, in source order:
 
@@ -49,25 +48,24 @@ Then, for each reference, in source order:
 
 A row with an unresolved member, or with a member resolved to nothing, is dropped, and so is any row that contains a dropped row. Only the original error is reported for the cascade. Dropped rows follow the invalid-identifier rule: their identifiers are marked invalid for later references.
 
-### 2.3 Step 3: derive classes
+### 2.3 Step 3: break containment cycles
 
-Process rows in dependency order, members before containers. If any row is reachable from itself through members, report `containment-cycle` once per cycle, at the row on the cycle whose text starts last (so the report does not depend on where a traversal entered it), drop the rows on the cycle, and cascade as in step 2.
+Process surviving rows in dependency order, members before containers. If any row is reachable from itself through members, report `containment-cycle` once per cycle, at the row on the cycle whose text starts last (so the report does not depend on where a traversal entered it), drop the rows on the cycle, and cascade as in step 2.
 
-Row 0 has the class `frame`, which is not derived. Derive every other row's class from its member count and members' classes:
+The cascade of drops in steps 2 and 3 runs to a fixed point: a reference to a row that is dropped later resolves silently to nothing, whatever its position in the text.
 
-| Members | Class |
+Graph classification (`frame`, `node`, `annotation`, `relationship`, `path`, `sub-graph`) is not part of lowering; it is computed on demand from the resulting `Frame` via the derived graph view (`graph::classify`):
+
+| Members | GraphClass |
 |---|---|
+| row 0 | `frame` |
 | none | `node` |
 | exactly one | `annotation` |
 | two, both `node` | `relationship` |
 | two or more, all `relationship`, each sharing an endpoint with the one before it | `path` |
 | anything else | `sub-graph` |
 
-A collection of relationships that is not connected is a `sub-graph`, not an error. An arrow chain is connected by construction, since consecutive hops share a node, so only the bracket spelling can produce a disconnected collection.
-
-A bare node appearance `(a)` or `[a]` asserts class `node`. When a nested node reference resolves to a definition of any other class, in either textual order, the reference reports `class-conflict` at the reference's span, and the relationship or annotation that contains the reference is dropped as in step 2. This also covers an arrow-form endpoint that resolves to a non-node row. A top-level bare node that restates a non-node row reports `class-conflict` at that node. When two appearances both carry content, `duplicate-definition` applies instead and `class-conflict` is not reported.
-
-The cascade of drops in steps 2 and 3 runs to a fixed point: a reference to a row that is dropped later resolves silently to nothing, whatever its position in the text.
+Restricting `(...)` references or arrow endpoints to 0-member `node` rows is a profile rule (for graph / property-graph consumers), not a Layer 2 error.
 
 ### 2.4 Step 4: number and emit
 

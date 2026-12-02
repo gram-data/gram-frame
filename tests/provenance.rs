@@ -61,6 +61,24 @@ fn spans_of_a_multi_hop_path() {
 }
 
 #[test]
+fn arrow_token_span_and_separator_spans() {
+    let src = "(a::L {k::1})=[:R]=>(b:B)";
+    let out = lower(src);
+    let arrow_row = out.provenance.row(1).unwrap();
+    let arrow = arrow_row.arrow.as_ref().unwrap();
+    assert_eq!(text(src, &arrow.span), "=[:R]=>");
+
+    let node_row = out.provenance.row(2).unwrap();
+    assert_eq!(node_row.label_seps, [LabelSep::Double]);
+    assert_eq!(text(src, &node_row.label_sep_spans[0]), "::");
+
+    let props = out.provenance.props_of(2);
+    assert_eq!(props.len(), 1);
+    assert_eq!(props[0].sep, LabelSep::Double);
+    assert_eq!(text(src, &props[0].sep_span), "::");
+}
+
+#[test]
 fn arrow_family_and_direction() {
     use ArrowFamily::*;
     use Direction::*;
@@ -87,7 +105,7 @@ fn arrow_family_and_direction() {
         let src = format!("(a:A){arrow}(b:B)");
         let out = lower(&src);
         assert!(out.diagnostics.is_empty(), "{src}: {:?}", out.diagnostics);
-        let a = out.provenance.rows()[1].arrow.unwrap_or_else(|| panic!("{src}: no arrow"));
+        let a = out.provenance.rows()[1].arrow.as_ref().unwrap_or_else(|| panic!("{src}: no arrow"));
         assert_eq!((a.family, a.direction), (family, direction), "{src}");
     }
 }

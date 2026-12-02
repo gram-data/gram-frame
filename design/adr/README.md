@@ -62,3 +62,4 @@ front-matter, no matching body section:
 | [ADR-004](ADR-004-provenance-table.md) | Provenance Table for Syntax-Level Facts | accepted | RFC-001 |
 | [ADR-005](ADR-005-conformance-case-format.md) | Conformance Case Format for Frames | accepted | RFC-001 |
 | [ADR-006](ADR-006-command-line-tool.md) | A Command-Line Tool for Checking and Inspecting Frames | accepted | RFC-001 |
+| [ADR-007](ADR-007-consumer-profiles.md) | Consumer Profiles and Policy Evaluation | accepted | RFC-001 |

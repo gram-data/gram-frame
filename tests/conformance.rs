@@ -276,7 +276,7 @@ fn describe(rows: &[Row], diags: &[Diag]) -> String {
     for (i, r) in rows.iter().enumerate() {
         let members: Vec<String> = r.members.iter().map(|m| m.to_string()).collect();
         let props = if r.props.is_empty() { String::new() } else { format!(" {:?}", Value::Map(r.props.clone()).to_text()) };
-        let _ = writeln!(s, "  row {i}: {} id={:?} labels={:?}{props} members=[{}]", r.class, r.id, r.labels, members.join(","));
+        let _ = writeln!(s, "  row {i}: id={:?} labels={:?}{props} members=[{}]", r.id, r.labels, members.join(","));
     }
     for d in diags {
         let _ = writeln!(s, "  {} {} {}..{}", d.severity, d.code, d.start, d.end);

@@ -119,11 +119,16 @@ fn a_missing_file_exits_two_and_the_others_are_still_checked() {
 fn table_text_lists_the_rows_with_a_file_header() {
     let o = run(&["table", "-e", "{t: 1}\n(a:A {n: 2})-[r:R]->(b)"]);
     let out = stdout(&o);
-    assert!(out.starts_with("==> -e <==\nrow  class"), "{out}");
-    assert!(out.contains("relationship"));
-    assert!(out.contains("frame"));
+    assert!(out.starts_with("==> -e <==\nrow  id"), "{out}");
+    assert!(!out.contains("class"), "{out}");
     // The diagnostics go to standard error.
     assert!(stderr(&o).contains("unresolved-reference"));
+
+    let og = run(&["table", "--graph", "-e", "{t: 1}\n(a:A {n: 2})-[r:R]->(b)"]);
+    let outg = stdout(&og);
+    assert!(outg.starts_with("==> -e <==\nrow  class"), "{outg}");
+    assert!(outg.contains("relationship"));
+    assert!(outg.contains("frame"));
 }
 
 #[test]
@@ -150,10 +155,15 @@ fn table_json_carries_rows_and_provenance_fields() {
     let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     let row = &v["files"][0]["rows"][1];
     assert_eq!(row["id"], "a");
-    assert_eq!(row["class"], "node");
+    assert!(row.get("class").is_none());
     assert_eq!(row["props"], "{n: 1}");
     assert_eq!(row["spelling"], "node");
     assert_eq!(row["span"], serde_json::json!([0, 12]));
+
+    let og = run(&["table", "--format", "json", "--graph", "-e", "(a:A {n: 1})"]);
+    let vg: serde_json::Value = serde_json::from_str(&stdout(&og)).unwrap();
+    assert_eq!(vg["files"][0]["rows"][0]["class"], "frame");
+    assert_eq!(vg["files"][0]["rows"][1]["class"], "node");
 }
 
 #[test]
@@ -178,6 +188,26 @@ fn gram_format_takes_one_document() {
     fs::write(dir.join("b.gram"), "(y)").unwrap();
     let o = run(&["table", "--format", "gram", dir.to_str().unwrap()]);
     assert_eq!(o.status.code(), Some(2));
+}
+
+#[test]
+fn profile_flag_runs_property_graph_in_check_and_table() {
+    let o = run(&["check", "--profile", "property-graph", "-e", "(a:A)-[:R]-(b:B)"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stdout(&o).contains("error[pg.arrow-direction]"), "{}", stdout(&o));
+
+    let oj = run(&["check", "--profile", "property-graph", "--json", "-e", "(a:A)-[:R]-(b:B)"]);
+    assert_eq!(oj.status.code(), Some(1));
+    let v: serde_json::Value = serde_json::from_str(&stdout(&oj)).unwrap();
+    assert_eq!(v["files"][0]["diagnostics"][0]["code"], "pg.arrow-direction");
+
+    let ot = run(&["table", "--profile", "property-graph", "-e", "(a:A)-[:R]-(b:B)"]);
+    assert_eq!(ot.status.code(), Some(1));
+    assert!(stderr(&ot).contains("error[pg.arrow-direction]"), "{}", stderr(&ot));
+
+    let bad = run(&["check", "--profile", "nope", "-e", "(a:A)"]);
+    assert_eq!(bad.status.code(), Some(2));
+    assert!(stderr(&bad).contains("unknown profile"), "{}", stderr(&bad));
 }
 
 #[test]

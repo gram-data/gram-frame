@@ -27,6 +27,7 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 - **Read the `help:` line and apply it**, then run the check again. Every diagnostic has one.
 - Exit status: `0` no errors, `1` an error was reported, `2` a usage or input problem (an unreadable file), `3` an internal error (report it).
 - A warning does not fail the exit status. Add `--strict` to fail on warnings too.
+- Add `--profile property-graph` to also enforce the built-in strict property-graph subset (dot-namespaced `pg.*` codes).
 - `--json` prints the same diagnostics as `gram lint --json` does (`rule` and `code` are the code above, `range` is 0-based line and UTF-16 character, `help` is the help text).
 
 ## The rules the diagnostics enforce
@@ -36,8 +37,8 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 - **Identifiers are document-wide.** Define each identifier once, wherever it appears, including inside brackets and relationships. A second definition with content is an error.
 - **A forward reference is fine.** `(a)-[:K]->(b)` followed later by `(b:Person)` resolves `b` to the later definition.
 - **A reference inside a relationship or a bracket must resolve to something.** An undefined one inside an arrow becomes an implicit node and a warning. An undefined bare member of a bracket is an error.
-- **A bare arrow may restate a relationship** with the same endpoints: after `(a)-[r:K]->(b)`, writing `(a)-[r]->(b)` is fine; `(a)-[r]->(c)` is an error.
-- **An element has one class**, derived from its members: no members is a node, one member an annotation, two nodes a relationship. A bare `(x)` can only refer to a node.
+- **A bare arrow may restate a pattern** with the same endpoints: after `(a)-[r:K]->(b)`, writing `(a)-[r]->(b)` is fine; `(a)-[r]->(c)` is an error.
+- **The frame is graph-neutral.** Every row holds `id`, `labels`, `props`, and ordered `members`; graph classes (`node`, `annotation`, `relationship`, `path`, `sub-graph`) are a derived view (`table --graph`).
 
 ## Diagnostics and the usual fix
 
@@ -49,15 +50,15 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 | `duplicate-key` | error | Remove or rename the repeated key; a record or map allows each key once. |
 | `invalid-value` | error | Rewrite the property value as a number, string, boolean, range, array, map, or tagged string. |
 | `unresolved-member` | error | Define the identifier elsewhere, or fix its spelling. |
-| `unresolved-reference` | warning | Define the node with its labels or properties, such as `(b:Label)`, or fix the spelling; an implicit node was created. |
-| `endpoint-conflict` | error | Repeat the relationship with its original endpoints, or give it a new identifier. |
-| `class-conflict` | error | A node pattern referred to something that is not a node. Use a different identifier, or name the element without parentheses where it is allowed. |
+| `unresolved-reference` | warning | Define the element with its labels or properties, such as `(b:Label)`, or fix the spelling; an implicit element was created. |
+| `endpoint-conflict` | error | Repeat the arrow with its original endpoints, or give it a new identifier. |
 | `containment-cycle` | error | Remove a member so no element contains itself. |
 
 ## Inspect the frame
 
 ```bash
 gram-frame table file.gram                     # one row per element
+gram-frame table --graph file.gram             # add derived graph classes
 gram-frame table --provenance file.gram        # add spans, spelling, arrows
 gram-frame table --format json file.gram
 gram-frame table --format gram file.gram       # the corpus notation, one pattern per row

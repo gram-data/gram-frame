@@ -28,9 +28,10 @@ The table has one record per element row, joined on `row` (ADR-001):
 | `span` | byte range | The element's text. For a hop of an arrow chain, from the hop's left node through its right node. For an implicit row, the first reference to it. |
 | `spelling` | enum | How the element was written: `node`, `arrow`, `bracket`, `path`, `annotation-shorthand`, `bare-reference`, `frame`. The frame row, row 0, spans the whole text and has no identifier, labels, or arrow; the header's properties are recorded under it. |
 | `id_span` | byte range or null | The identifier's text. |
-| `arrow` | record or null | For relationships written in arrow form: `family`, from the arrow's body character: `single` (`-`), `double` (`=`), or `squiggle` (`~`); and `direction`: `forward`, `backward`, `both`, or `none` (undirected; `Direction::Undirected` in the Rust API). These follow the four arrow node kinds in the grammar (`undirected_arrow`, `left_arrow`, `right_arrow`, `bidirectional_arrow`). |
+| `arrow` | record or null | For relationships written in arrow form: `family`, from the arrow's body character: `single` (`-`), `double` (`=`), or `squiggle` (`~`); `direction`: `forward`, `backward`, `both`, or `none` (undirected; `Direction::Undirected` in the Rust API); and `span`, the byte range of the arrow token itself (distinct from the row's hop span). These follow the four arrow node kinds in the grammar (`undirected_arrow`, `left_arrow`, `right_arrow`, `bidirectional_arrow`). |
 | `label_seps` | list of `:` or `::` | One per entry of the row's `labels`. |
-| `label_spans` | list of byte range | One per label. |
+| `label_sep_spans` | list of byte range | The byte range of each `:` or `::` separator token, parallel to `label_seps`. |
+| `label_spans` | list of byte range | One per label name. |
 | `doc_comment` | byte range or null | The doc comment (`/** ... */`) written immediately before the element, with nothing between; a plain `//` comment between them breaks the attachment. A comment before a chain belongs to its first row (the path row, or the only relationship). |
 
 ### 2.2 Property provenance
@@ -41,7 +42,8 @@ A second provenance table has one record per property, keyed by `(row, key)`:
 |---|---|---|
 | `row`, `key` | handle, string | The property. |
 | `key_span`, `value_span` | byte range | The text of the key and of the value. |
-| `value_node_kind` | string | The syntax-tree node kind the value was lowered from (for example `octal_literal`). |
+| `sep`, `sep_span` | `:` or `::`, byte range | The separator between key and value and its byte range (empty span for `@k(v)` annotations). |
+| `value_node_kind` | string | The syntax-tree node kind the value was lowered from (for example `octal`). |
 
 Only top-level property values are recorded. Values nested inside arrays or maps have no provenance record; a path format for locating them is not decided here.
 

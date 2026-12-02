@@ -30,12 +30,11 @@ The element table has these columns, in this order:
 |---|---|---|
 | `row` | unsigned 32-bit integer | The row's handle. Equal to the row's position in the table (0-based), so it is implicit in an in-memory table and explicit when serialized. |
 | `id` | string or null | The identifier the author wrote, or null for an anonymous element. |
-| `class` | enum: `node`, `annotation`, `relationship`, `path`, `sub-graph`, `frame` | Fixed when the row is created, immutable afterward. Derived from the members, except for `frame`. |
 | `labels` | list of string | Labels in source order. Whether `:` or `::` introduced a label is not recorded here. |
 | `props` | `gram-value` map, or empty | The subject's record. Keys are unique; a record with a repeated key produces no row. Entries iterate in key order, as for every `gram-value` map; the order the author wrote them in is recorded in the provenance table. |
-| `members` | list of `row` | Member rows in order. Empty for `node`. |
+| `members` | list of `row` | Member rows in order. Empty for atomic patterns and for row `0`. |
 
-`labels`, `props`, and `id` describe the subject; `members` and `class` describe structure. No other column belongs in the element table. Syntax-level facts go in the provenance table.
+`labels`, `props`, and `id` describe the subject; `members` describes structure. The table stores no `class` column: graph classification (`frame`, `node`, `annotation`, `relationship`, `path`, `sub-graph`) is a derived view (`graph::classify(&Frame)`) computed from `members`. Syntax-level facts go in the provenance table.
 
 ### 2.2 Handle assignment
 
@@ -62,8 +61,7 @@ A table is well-formed when all of these hold. A check for them is part of `gram
 1. Every non-null `id` is unique across the table.
 2. Every member handle is smaller than the table's row count.
 3. No row is reachable from itself through `members`.
-4. Each row other than the frame row has a `class` equal to the class that ADR-002 derives from its member count and its members' classes.
-5. Row 0 exists, has the class `frame`, and has no members. No other row has the class `frame`.
+4. Row 0 exists and has no members.
 
 ### 2.5 The frame row
 

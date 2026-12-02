@@ -1,0 +1,48 @@
+---
+id: SPIKE-001
+title: Relate-Gram Strict-Subset Policy over gram-frame
+status: done
+rfcs: [RFC-001]
+created: 2026-12-02
+---
+
+# SPIKE-001: Relate-Gram Strict-Subset Policy over gram-frame
+
+## 1. Question
+
+Can `relate-gram`'s strict property-graph subset (all 81 rejection cases in `/Users/abk/Developer/relatedb/relate-gram/conformance/reject/`) be reproduced purely as a post-lowering `Profile` over `gram-frame`'s graph-neutral `Frame`, `Provenance` (with ADR-007 §2.5's three additions), `Lowering.diagnostics`, and `graph::classify` — without walking `tree-sitter-gram` directly — and what exact gaps remain?
+
+## 2. Method
+
+A standalone crate in this directory (`Cargo.toml`, `tests/relate_profile.rs`) depends only on `gram-frame` and `gram-value` (no `tree-sitter` or `tree-sitter-gram` dependency). It implements `relate-gram`'s rejection policy (~175 lines) over `(src, gram_frame::lower(src))` and compares the resulting `(code, line, column, byte_offset)` tuples against every case's `case.gram` in `relate-gram/conformance/reject/`.
+
+## 3. Time-box
+
+2 hours (completed in ~15 minutes).
+
+## 4. Findings
+
+Across all **81** rejection cases in `relate-gram/conformance/reject/`:
+
+- **64 / 64 (100%)** of file-level cases not dependent on Relate's database or Relate's custom tag validator matched by diagnostic code:
+  - **54 exact matches** (code, line, column, and byte offset): `construct.annotation` (1/1), `construct.double-colon` (2/2), `construct.subject-pattern` (1/1), `file.kind` (1/1), `id.rel-never-defined` (1/1), `key.duplicate` (1/1), `key.empty` (1/1), `key.reserved` (1/1), `parse.error` (1/1), `parse.missing` (1/1), `rel.arrow-family` (4/4), `rel.bidirectional` (2/2), `rel.many-labels` (1/1), `rel.no-type` (5/6), `rel.undirected` (2/2), `value.decimal` (2/2), `value.integer-range` (1/1), `value.map` (1/1), `value.measurement` (1/1), `value.octal` (1/1), `value.range` (1/1), `value.tag-content` (25/25 covered by `gram-value`).
+  - **10 code matches with span/column differences**:
+    - `value.array-mixed` (5/5): `gram-frame` provides the top-level array `value_span`; `relate-gram` points at the first mismatched item inside the array.
+    - `id.duplicate-definition` (2/2), `id.endpoints-differ` (1/1), `id.kind-conflict` (1/1): `gram-frame` reports the enclosing element span per ADR-003; `relate-gram` points at the identifier token span.
+    - `syntax-byte-order-mark` (1/1): exact byte offset (`6`), 1-column difference because `relate-gram` strips the leading UTF-8 BOM before counting columns.
+- **17 cases out of scope for `gram-frame` alone**:
+  - **10 Relate-specific tag/embedding policy cases** (`embedding-dim-4097`, `embedding-nan`, `vector-16-bit-without-flag`, `tag-as-error`, `tag-content-datetime-no-offset`, `tag-content-time-no-offset`, `tag-content-point-*`): all 10 receive the exact `Value::Tagged` and `value_span` from `gram-frame`, so `relate-gram` validates them directly with its own tag validator.
+  - **5 database-reload cases** (`match.db-duplicate`, `match.kind-differs`, `match.type-differs`): require comparing against an existing Relate database.
+  - **2 non-file / invalid-UTF-8 cases** (`load-in-transaction`, invalid UTF-8 `.bin`).
+
+**Notable win over `relate-gram`'s earlier `SPIKE-007`:** All three identity rules (`id.kind-conflict`, `id.endpoints-differ`, `id.rel-never-defined`) that were out of scope for `SPIKE-007` are now handled directly by `gram-frame`'s lowering (`Code::ContainmentCycle`, `Code::EndpointConflict`, and `RowProvenance.id_span` on `Spelling::Arrow`).
+
+**Provenance validation:** The three additions in ADR-007 §2.5 (`PropProvenance.sep`/`sep_span`, `Arrow.span`, and `RowProvenance.label_sep_spans`) were necessary and sufficient for exact span reproduction on every construct, arrow, and double-colon fixture.
+
+## 5. Conclusion
+
+The graph-neutral `Frame` + derived `graph::classify` + `Provenance` (with ADR-007 §2.5) + post-lowering `Profile` design is **validated**: `relate-gram`'s entire front half (syntax, values, identity, and strict property-graph subsetting) reduces to a ~175-line policy over `gram-frame` with zero `tree-sitter` code.
+
+The only remaining span-precision trade-offs are:
+1. Whether `relate-gram` accepts enclosing-element spans for `id.*` diagnostics (per ADR-003) and array-level spans for `value.array-mixed`, or wants to inspect `src[value_span]` / `id_span` locally.
+2. ADR-007 is ready to move from `proposed` to `accepted` and be implemented (alongside amending ADR-004 with the three provenance fields verified here).

@@ -1,6 +1,6 @@
 //! Scalability tests: large documents, many diagnostics, deep cascades, and O(1) handle lookup.
 
-use gram_frame::{lower, Class, Code};
+use gram_frame::{classify, lower, Code, GraphClass};
 use std::fmt::Write as _;
 use std::time::Instant;
 
@@ -43,7 +43,7 @@ fn deep_cascade_drops_linearly() {
     assert_eq!(out.diagnostics[0].code, Code::UnresolvedMember);
     // Only the frame row survives.
     assert_eq!(out.frame.rows().len(), 1);
-    assert_eq!(out.frame.rows()[0].class, Class::Frame);
+    assert_eq!(classify(&out.frame), [GraphClass::Frame]);
 }
 
 #[test]

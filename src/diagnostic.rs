@@ -23,8 +23,6 @@ pub enum Code {
     DuplicateDefinition,
     /// A record or map value repeats a key.
     DuplicateKey,
-    /// A bare node appearance resolves to a definition whose class is not `node`.
-    ClassConflict,
     /// A bare-identifier member has no definition.
     UnresolvedMember,
     /// A row contains itself through its members.
@@ -45,7 +43,6 @@ impl Code {
             Code::MissingToken => "missing-token",
             Code::DuplicateDefinition => "duplicate-definition",
             Code::DuplicateKey => "duplicate-key",
-            Code::ClassConflict => "class-conflict",
             Code::UnresolvedMember => "unresolved-member",
             Code::ContainmentCycle => "containment-cycle",
             Code::EndpointConflict => "endpoint-conflict",

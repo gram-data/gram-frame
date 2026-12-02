@@ -1,26 +1,28 @@
 # gram-frame
 
-The semantic layer of the [gram](https://github.com/gram-data/tree-sitter-gram) notation: a flat, classified element table (**the frame**), the lowering algorithm that produces it from a syntax tree, diagnostics with remediation help, syntax provenance, a language-neutral conformance corpus, and the `gram-frame` CLI.
+The semantic layer of the [gram](https://github.com/gram-data/tree-sitter-gram) notation: a flat, graph-neutral element table (**the frame**), a derived graph classification view, the lowering algorithm that produces the frame from a syntax tree, diagnostics with remediation help, syntax provenance, a language-neutral conformance corpus, and the `gram-frame` CLI.
 
 ## Architecture
 
 `gram-frame` sits as **Layer 2** in a three-layer stack:
 
 1. **Syntactic authority ([tree-sitter-gram](https://github.com/gram-data/tree-sitter-gram)):** concrete syntax tree (CST).
-2. **Semantic layer (`gram-frame`):** lowers the CST with [gram-value](https://github.com/gram-data/gram-value) property values into a flat table of classified rows (`frame`, `node`, `annotation`, `relationship`, `path`, `sub-graph`), resolving document-wide identifiers, detecting conflicts and cycles, and recording syntax provenance.
+2. **Semantic layer (`gram-frame`):** lowers the CST with [gram-value](https://github.com/gram-data/gram-value) property values into a flat, graph-neutral table of pattern rows (`id`, `labels`, `props`, `members`), resolving document-wide identifiers, detecting conflicts and cycles, recording syntax provenance, and offering a derived graph view (`graph::classify`) for `frame`, `node`, `annotation`, `relationship`, `path`, and `sub-graph`.
 3. **Direct-to-frame / profile parsers:** downstream loaders (such as property-graph subsets like `relate-gram`) that conform to the frame rules and apply consumer profiles on top.
 
 ## Library usage
 
 ```rust
-use gram_frame::{lower, Class};
+use gram_frame::{lower, graph::{classify, GraphClass}};
 
 let out = lower("(a:Person {name: \"Ada\"})-[:KNOWS]->(b:Person)");
 assert!(out.diagnostics.is_empty());
 assert!(out.frame.validate().is_empty());
 
-let classes: Vec<_> = out.frame.rows().iter().map(|r| r.class).collect();
-assert_eq!(classes, [Class::Frame, Class::Relationship, Class::Node, Class::Node]);
+assert_eq!(
+    classify(&out.frame),
+    [GraphClass::Frame, GraphClass::Relationship, GraphClass::Node, GraphClass::Node]
+);
 ```
 
 ## Command-line tool (`gram-frame`)
@@ -31,11 +33,12 @@ Run from a checkout with Cargo:
 # Check files, directories, stdin, or an inline expression
 cargo run -p gram-frame-cli -- check file.gram
 cargo run -p gram-frame-cli -- check -e '(a)-[:K]->(b)'
+cargo run -p gram-frame-cli -- check --profile property-graph file.gram
 cargo run -p gram-frame-cli -- check --strict --json file.gram
 
 # Inspect the frame as a text table, JSON, or conformance corpus gram notation
 cargo run -p gram-frame-cli -- table file.gram
-cargo run -p gram-frame-cli -- table --provenance file.gram
+cargo run -p gram-frame-cli -- table --graph --provenance file.gram
 cargo run -p gram-frame-cli -- table --format gram file.gram
 
 # Install, check, list, or remove the bundled agent skill

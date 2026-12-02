@@ -1,0 +1,11 @@
+[package]
+name = "spike-relate-profile"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+gram-frame = { path = "../../.." }
+gram-value = "0.2.0"

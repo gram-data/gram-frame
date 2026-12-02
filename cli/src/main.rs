@@ -11,7 +11,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use gram_diagnostics::{Diagnostic, FileResult, LintResult, Position, Range, Severity};
-use gram_frame::{lower, Lowering};
+use gram_frame::{lower, profile, Lowering, Profile, ProfileContext};
 use input::Source;
 use position::LineIndex;
 use serde_json::json;
@@ -43,6 +43,9 @@ struct Inputs {
     /// Treat warnings as errors (the exit status only)
     #[arg(long)]
     strict: bool,
+    /// Run a built-in profile after lowering (repeatable, e.g. --profile property-graph)
+    #[arg(long = "profile")]
+    profiles: Vec<String>,
 }
 
 #[derive(Args)]
@@ -68,6 +71,9 @@ struct TableArgs {
     /// Output format
     #[arg(long, value_enum, default_value = "text")]
     format: Format,
+    /// Add the derived graph class column (text and json)
+    #[arg(long)]
+    graph: bool,
     /// Add the provenance columns (text and json)
     #[arg(long)]
     provenance: bool,
@@ -100,19 +106,70 @@ fn tool() -> String {
     format!("gram-frame/{}", env!("CARGO_PKG_VERSION"))
 }
 
-/// Lower a document, checking the table's invariants.
-fn lower_checked(src: &Source, outcome: &mut Outcome) -> Lowering {
+struct Report {
+    code: String,
+    severity: gram_frame::Severity,
+    span: std::ops::Range<usize>,
+    message: String,
+    help: String,
+}
+
+fn resolve_profiles(names: &[String]) -> Result<Vec<Box<dyn Profile>>, ExitCode> {
+    let mut out = Vec::with_capacity(names.len());
+    for name in names {
+        match profile::builtin(name) {
+            Some(p) => out.push(p),
+            None => {
+                eprintln!(
+                    "gram-frame: unknown profile: '{name}' (valid profiles: {})",
+                    profile::BUILTIN_PROFILES.join(", ")
+                );
+                return Err(ExitCode::from(2));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Lower a document, check table invariants, and run any selected profiles.
+fn lower_checked(src: &Source, profiles: &[Box<dyn Profile>], outcome: &mut Outcome) -> (Lowering, Vec<Report>) {
     let low = lower(&src.text);
     let violations = low.frame.validate();
     if !violations.is_empty() {
         eprintln!("gram-frame: internal error: the frame for {} is malformed: {violations:?}", src.path);
         outcome.malformed = true;
     }
-    for d in &low.diagnostics {
-        outcome.any = true;
-        outcome.errors |= d.severity == gram_frame::Severity::Error;
+    let mut reports: Vec<Report> = low
+        .diagnostics
+        .iter()
+        .map(|d| Report {
+            code: d.code.as_str().to_string(),
+            severity: d.severity,
+            span: d.span.clone(),
+            message: d.message.clone(),
+            help: d.help.clone(),
+        })
+        .collect();
+    if !profiles.is_empty() {
+        let ctx = ProfileContext::new(&src.text, &low);
+        for p in profiles {
+            for d in p.check(&ctx) {
+                reports.push(Report {
+                    code: d.code,
+                    severity: d.severity,
+                    span: d.span,
+                    message: d.message,
+                    help: d.help,
+                });
+            }
+        }
+        reports.sort_by(|a, b| (a.span.start, a.code.as_str()).cmp(&(b.span.start, b.code.as_str())));
     }
-    low
+    for r in &reports {
+        outcome.any = true;
+        outcome.errors |= r.severity == gram_frame::Severity::Error;
+    }
+    (low, reports)
 }
 
 fn severity(s: gram_frame::Severity) -> &'static str {
@@ -123,9 +180,9 @@ fn severity(s: gram_frame::Severity) -> &'static str {
 }
 
 /// Each diagnostic as `path:line:column: severity[code]: message`, then its help on an indented line.
-fn lines(src: &Source, low: &Lowering) -> Vec<String> {
+fn lines(src: &Source, reports: &[Report]) -> Vec<String> {
     let index = LineIndex::new(&src.text);
-    low.diagnostics
+    reports
         .iter()
         .map(|d| {
             let p = index.locate(d.span.start);
@@ -134,38 +191,42 @@ fn lines(src: &Source, low: &Lowering) -> Vec<String> {
         .collect()
 }
 
-fn lsp_diagnostics(src: &Source, low: &Lowering) -> Vec<Diagnostic> {
+fn lsp_diagnostics(src: &Source, reports: &[Report]) -> Vec<Diagnostic> {
     let index = LineIndex::new(&src.text);
     let at = |offset| {
         let p = index.locate(offset);
         Position { line: p.line as u32, character: p.utf16 as u32 }
     };
-    low.diagnostics
+    reports
         .iter()
         .map(|d| Diagnostic {
             severity: match d.severity {
                 gram_frame::Severity::Error => Severity::Error,
                 gram_frame::Severity::Warning => Severity::Warning,
             },
-            rule: d.code.as_str().to_string(),
+            rule: d.code.clone(),
             message: d.message.clone(),
             range: Range { start: at(d.span.start), end: at(d.span.end) },
-            code: Some(d.code.as_str().to_string()),
+            code: Some(d.code.clone()),
             help: Some(d.help.clone()),
         })
         .collect()
 }
 
 fn check(args: CheckArgs) -> ExitCode {
+    let profiles = match resolve_profiles(&args.inputs.profiles) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
     let mut outcome = Outcome::default();
     let sources = input::collect(&args.inputs.paths, args.inputs.expression.as_deref(), &mut outcome.input_failed);
     let mut files = Vec::new();
     for src in &sources {
-        let low = lower_checked(src, &mut outcome);
+        let (_low, reports) = lower_checked(src, &profiles, &mut outcome);
         if args.json {
-            files.push(FileResult { path: src.path.clone(), diagnostics: lsp_diagnostics(src, &low) });
+            files.push(FileResult { path: src.path.clone(), diagnostics: lsp_diagnostics(src, &reports) });
         } else {
-            for line in lines(src, &low) {
+            for line in lines(src, &reports) {
                 println!("{line}");
             }
         }
@@ -178,6 +239,10 @@ fn check(args: CheckArgs) -> ExitCode {
 }
 
 fn table(args: TableArgs) -> ExitCode {
+    let profiles = match resolve_profiles(&args.inputs.profiles) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
     let mut outcome = Outcome::default();
     let sources = input::collect(&args.inputs.paths, args.inputs.expression.as_deref(), &mut outcome.input_failed);
     if args.format == Format::Gram && sources.len() > 1 {
@@ -186,17 +251,17 @@ fn table(args: TableArgs) -> ExitCode {
     }
     let mut json_files = Vec::new();
     for src in &sources {
-        let low = lower_checked(src, &mut outcome);
-        for line in lines(src, &low) {
+        let (low, reports) = lower_checked(src, &profiles, &mut outcome);
+        for line in lines(src, &reports) {
             eprintln!("{line}");
         }
         let rendered = match args.format {
             Format::Gram => print::gram(&low.frame).map(|t| print!("{t}")),
-            Format::Text => print::text(&low, args.provenance).map(|t| {
+            Format::Text => print::text(&low, args.graph, args.provenance).map(|t| {
                 println!("==> {} <==", src.path);
                 print!("{t}");
             }),
-            Format::Json => print::json_rows(&low, args.provenance).map(|rows| json_files.push(json!({"path": src.path, "rows": rows}))),
+            Format::Json => print::json_rows(&low, args.graph, args.provenance).map(|rows| json_files.push(json!({"path": src.path, "rows": rows}))),
         };
         if let Err(e) = rendered {
             eprintln!("gram-frame: {}: {e}", src.path);

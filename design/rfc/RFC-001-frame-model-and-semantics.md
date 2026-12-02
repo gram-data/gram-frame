@@ -3,7 +3,7 @@ id: RFC-001
 title: Frame Model and Core Semantic Rules
 status: accepted
 created: 2026-11-21
-adrs: [ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006]
+adrs: [ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007]
 ---
 
 # RFC-001: Frame Model and Core Semantic Rules
@@ -12,9 +12,9 @@ adrs: [ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006]
 
 [gram](https://github.com/gram-data/tree-sitter-gram) is a text notation for graph-shaped data: nodes `(a:Person {name: "Ada"})`, relationships `(a)-[:KNOWS]->(b)`, annotations `@k(v) (a)`, paths `(a)-[:R]->(b)-[:S]->(c)`, and general subject patterns `[s | a, b]`. Every form is a spelling of one data structure, a pattern: a subject (optional identifier, labels, properties) plus an ordered list of member patterns. `tree-sitter-gram` defines the concrete syntax and `gram-value` defines property values, but parsed syntax alone does not say which elements exist, which identifiers refer to the same element, or which documents are invalid.
 
-A **frame** answers those questions: a flat table with one row per element, each row carrying an identifier, an ordered member list of row references, and a fixed classification (`node`, `annotation`, `relationship`, `path`, `sub-graph`). Because every element is a row, identity must be reconciled. Because every row has a class, structural distinctions that a recursive pattern tree hides stay visible.
+A **frame** answers those questions: a flat, domain-neutral table with one row per element, each row carrying an optional identifier, labels, properties, and an ordered member list of row references (with row 0 holding the document header). Because every element is a row, identity must be reconciled. Graph concepts (`node`, `annotation`, `relationship`, `path`, `sub-graph`) are a **derived view** over the frame, so non-graph gram documents (such as trees, ASTs, or poems) are not forced into property-graph terminology, while graph consumers and strict property-graph profiles (such as `relate-gram`) layer cleanly on top.
 
-This RFC settles the scope of the frame and the core rules that produce it: how a row's class is determined, how definitions and references resolve, what counts as an error, how paths and annotations lower, and where universal gram semantics end and consumer-specific subsets begin. Rule details beyond these, and all storage and API choices, belong to child ADRs.
+This RFC settles the scope of the frame and the core rules that produce it: how definitions and references resolve, what counts as an error, how paths and annotations lower, how the derived graph view classifies rows, and where universal gram semantics end and consumer-specific subsets begin. Rule details beyond these, and all storage and API choices, belong to child ADRs.
 
 ## 2. Problem / Motivation
 
@@ -46,27 +46,27 @@ Tools that read gram each rebuild semantic rules, because syntax leaves key ques
 
 `gram-frame` is **Layer 2**, between `tree-sitter-gram` (Layer 1, concrete syntax tree) and direct-to-frame or domain-specific loaders (Layer 3, such as `relate-gram`). Layer 2 consumes the syntax tree and `gram-value` values, reports syntactic and semantic diagnostics with source positions, and projects the document into a canonical frame. Layer 3 parsers may skip the syntax tree for footprint reasons; they must produce the same frame and diagnostics for the subset they accept.
 
-### 5.2 Patterns, classes, and annotations
+### 5.2 Patterns, derived graph classes, and annotations
 
 The pattern is the authoritative model; other forms are spellings of it:
 
 - `(a)-[r]->(b)` is `[r | a, b]`, and `(c)<-[r2]-(d)` is `[r2 | d, c]`.
-- `@k(v) (a)` is `[{k: v} | a]`, an anonymous annotation of the inline pattern that follows it.
+- `@k(v) (a)` is `[{k: v} | a]`, an anonymous 1-member pattern wrapping the inline pattern that follows it.
 
-A row's **class** is determined by its member count and its members' classes. It is settled once references are resolved (§5.3) and is immutable afterward. The class is stored rather than recomputed, so consumers and conformance cases can filter and check rows without inspecting members, and a document whose rows disagree with their members is detectably malformed. The written form (arrow or bracket) does not select the class:
+The core frame table is **graph-neutral** and stores no `class` column: a row holds only its handle, optional identifier, labels, properties, and ordered member handles. Because a frame is immutable once lowered, a row's members never change.
 
+For graph-oriented consumers, `gram-frame` provides a derived **graph classification view** computed purely from row positions and member lists:
+
+- `frame`: row 0 (§5.7), the document itself.
 - `node`: no members.
 - `annotation`: exactly one member, whatever it is.
-- `relationship`: two members, both `node`s.
+- `relationship`: two members, both classified as `node`.
 - `path`: two or more members, all `relationship`s, forming a connected walk (§5.4).
 - `sub-graph`: any other collection.
-- `frame`: the frame itself, row 0 (§5.7). It is the one row whose class is not derived from its members.
 
-Two spellings follow from this:
+In the universal frame, a bare parenthesized reference `(a)` or bracket `[a]` resolves to `a` regardless of `a`'s member count — so connecting two composite patterns with an arrow `(c1)-[:NEXT]->(c2)` or restating `()-[r:R]->()` with `(r)` is valid in the structural frame. Restricting arrow endpoints or `(...)` references to 0-member nodes belongs to graph and property-graph profiles.
 
-- In path notation, `(a)` asserts class `node`. A bare identifier as a member inside `[v | ...]` is a class-agnostic reference to a row of any class, as in `[p | r1, r2]`.
-- The `@k(v)` shorthand wraps an inline pattern only. Annotating a row defined elsewhere is written in pattern notation: `[{k: v} | r1]`.
-- The arrow and bracket spellings of a relationship are equivalent when every endpoint is a `node`. Arrow form also asserts that its endpoints are nodes, so a non-node endpoint is an error there, while the bracket form `[r | a, b]` yields a `sub-graph`.
+*Revision, 2026-12-02.* Earlier drafts stored `class` on every row and reported `class-conflict` when `(a)` resolved to a row with members. Because `Frame` is immutable and `gram` is also used for non-graph structures (such as `pattern-rs` trees or poems where a couplet has two members), storing property-graph classes in Layer 2 overspecified the core model. `class` is now a derived graph view (`graph::classify`), and node-only endpoint checks belong to graph/property-graph profiles.
 
 ### 5.3 Definitions, references, and errors
 
@@ -75,8 +75,7 @@ Every row has a stable handle that members use to refer to it, including rows fo
 - **Content and restatement.** Several appearances of one identifier restate one element. An appearance *carries content* when it has labels, a record (an empty `{}` counts), or, for a bracket pattern, members. At most one appearance of an identifier may carry content. A second is an error, whether it repeats the first exactly or differs; the first is kept and the later one is dropped. An appearance with only an identifier, such as `(a)`, `[a]`, or the `[r]` of `-[r]->`, carries no content and restates the element, wherever it sits and whether it comes before or after the one that carries content.
 - **References and declarations.** A bare node or bracket appearance nested inside another pattern, including an annotation's inline target, refers to the row with that identifier. If nothing defines it, a warning is reported and an unlabeled `node` is created. A bare node written as a top-level statement restates an element defined elsewhere, and when nothing else defines the identifier it declares an unlabeled `node`, without a warning, because a top-level statement is a declaration and not a typing risk.
 - **Arrow restatements.** An arrow with only an identifier restates the relationship with that identifier. Its endpoints must be the same as the relationship's, compared in member order, so a reversed arrow that names the same endpoints in arrow order matches. When no appearance carries content, the first arrow defines the relationship. Different endpoints are an error, and the later appearance is dropped.
-- **Unresolved bare-identifier members.** A bare identifier as a member inside `[v | ...]` that no definition resolves is an error, and no row is created for it, because its class cannot be known.
-- **Class conflicts.** A bare node appearance asserts `node`, so it conflicts with any other class for the same identifier, in either order: `()-[r]->()` followed by `(r)`, or `(a)` followed by `[a | x, y]`. A conflict is an error.
+- **Unresolved bare-identifier members.** A bare identifier as a member inside `[v | ...]` that no definition resolves is an error, and no row is created for it.
 - **Invalid definitions.** A subject with a repeated property key is an error and produces no row. Its identifier is marked invalid: references to it resolve silently to nothing, rows that depend on them are dropped, and only the original error is reported.
 
 *Revision, 2026-12-01.* The definition rule was first written as "a node with labels or properties, any bracket, any arrow, or any standalone node". Comparing it with real documents showed that identifier-only restatements are common and accepted elsewhere, so a definition is now an appearance that carries content. The motivating cases are an identity fixture in `relate-gram` that restates a node and a relationship by bare identifier, and `pattern-rs` schemas that refer to a bracket pattern as `[a]`.
@@ -133,3 +132,4 @@ The header is read like any other record. A repeated key or a rejected value is 
 - [ADR-004](../adr/ADR-004-provenance-table.md): Provenance Table for Syntax-Level Facts
 - [ADR-005](../adr/ADR-005-conformance-case-format.md): Conformance Case Format for Frames
 - [ADR-006](../adr/ADR-006-command-line-tool.md): A Command-Line Tool for Checking and Inspecting Frames
+- [ADR-007](../adr/ADR-007-consumer-profiles.md): Consumer Profiles and Policy Evaluation

@@ -54,3 +54,4 @@ since a spike's findings are usually paraphrased/summarized into the RFC rather 
 
 | Spike | Title | Status | RFCs |
 |---|---|---|---|
+| [SPIKE-001](SPIKE-001-relate-gram-profile/SPIKE.md) | Relate-Gram Strict-Subset Policy over gram-frame | done | RFC-001 |

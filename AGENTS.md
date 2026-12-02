@@ -5,7 +5,7 @@
 `gram-frame` defines and implements the **semantic layer** (`semantic-gram`) and **flat element table** (`gram-frame`) for the [gram](https://github.com/gram-data/tree-sitter-gram) notation. It sits above `tree-sitter-gram` (the syntactic concrete syntax tree) and depends on `gram-value` for property values, providing:
 
 1. **Semantic parsing (Layer 2):** lowers the `tree-sitter-gram` CST into typed elements with `gram-value` values, byte spans, and syntactic/semantic diagnostics.
-2. **The frame (`gram-frame`):** a flat table of elements keyed by row handle with an explicit element classification column (`frame`, `node`, `annotation`, `relationship`, `path`, `sub-graph`; RFC-001 and ADR-001), forcing identity reconciliation and making subset rules explicit.
+2. **The frame (`gram-frame`):** a flat, graph-neutral table of elements keyed by row handle (`id`, `labels`, `props`, `members`; RFC-001 and ADR-001), with extended property-graph classification (`frame`, `node`, `annotation`, `relationship`, `path`, `sub-graph`) provided as a derived view (`graph::classify`).
 3. **Conformance:** a language-neutral specification and corpus (`gram` text → frame + diagnostics) that direct-to-frame parsers (Layer 3, such as `relate-gram`'s strict subset) can conform to.
 
 It began with the kickoff note [design/notes/2026-11-16-layers-and-the-frame.md](design/notes/2026-11-16-layers-and-the-frame.md).

@@ -43,8 +43,7 @@ The `message` says what is wrong and the `help` says how to fix it; a message th
 | `missing-token` | error | The syntax tree has a `MISSING` node. |
 | `duplicate-definition` | error | An identifier is defined a second time (the later one is dropped). |
 | `duplicate-key` | error | A record or map value has a repeated key (spanning the repeated entry). |
-| `class-conflict` | error | A bare node appearance resolves to a definition whose class is not `node`. |
-| `endpoint-conflict` | error | A bare arrow restates a relationship but names different endpoints, or restates an identifier that is not a relationship. The restating arrow is dropped. |
+| `endpoint-conflict` | error | A bare arrow restates a pattern but names different members/endpoints. The restating arrow is dropped. |
 | `unresolved-member` | error | A bare identifier member has no definition. |
 | `containment-cycle` | error | A row contains itself through its members. |
 | `invalid-value` | error | A property value that `gram-value` rejects, such as a tagged string whose tag is `true` or `false`. The subject produces no row, like `duplicate-key`. |

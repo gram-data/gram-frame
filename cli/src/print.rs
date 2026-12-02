@@ -1,6 +1,6 @@
 //! Rendering a frame: the corpus notation, a text table, and JSON (ADR-006 2.3).
 
-use gram_frame::{ArrowFamily, Direction, Frame, LabelSep, Lowering, Row};
+use gram_frame::{graph, ArrowFamily, Direction, Frame, LabelSep, Lowering, Row};
 use gram_value::{Context, Value};
 use serde_json::{json, Value as Json};
 
@@ -99,28 +99,35 @@ fn separator(s: LabelSep) -> &'static str {
     }
 }
 
-/// An aligned table of the rows, with provenance columns when asked.
-pub fn text(low: &Lowering, provenance: bool) -> Result<String, String> {
-    let mut head = vec!["row", "class", "id", "labels", "props", "members"];
+/// An aligned table of the rows, with derived graph class and provenance columns when asked.
+pub fn text(low: &Lowering, with_graph: bool, provenance: bool) -> Result<String, String> {
+    let classes = with_graph.then(|| graph::classify(&low.frame));
+    let mut head = vec!["row"];
+    if with_graph {
+        head.push("class");
+    }
+    head.extend(["id", "labels", "props", "members"]);
     if provenance {
         head.extend(["span", "spelling", "arrow", "separators"]);
     }
     let mut table: Vec<Vec<String>> = vec![head.into_iter().map(String::from).collect()];
     for (i, row) in low.frame.rows().iter().enumerate() {
-        let mut cells = vec![
-            i.to_string(),
-            row.class.as_str().to_string(),
+        let mut cells = vec![i.to_string()];
+        if let Some(classes) = &classes {
+            cells.push(classes[i].as_str().to_string());
+        }
+        cells.extend([
             row.id.as_deref().map(name).unwrap_or_else(|| "-".into()),
             row.labels.iter().map(|l| format!(":{}", name(l))).collect(),
             if row.props.is_empty() { String::new() } else { record_text(row)? },
             row.members.iter().map(u32::to_string).collect::<Vec<_>>().join(","),
-        ];
+        ]);
         if provenance {
             let p = low.provenance.row(i as u32);
             cells.push(p.map(|p| format!("{}..{}", p.span.start, p.span.end)).unwrap_or_default());
             cells.push(p.map(|p| p.spelling.as_str().to_string()).unwrap_or_default());
             cells.push(
-                p.and_then(|p| p.arrow).map(|a| format!("{}/{}", family(a.family), direction(a.direction))).unwrap_or_default(),
+                p.and_then(|p| p.arrow.as_ref()).map(|a| format!("{}/{}", family(a.family), direction(a.direction))).unwrap_or_default(),
             );
             cells.push(p.map(|p| p.label_seps.iter().map(|s| separator(*s)).collect::<Vec<_>>().join(",")).unwrap_or_default());
         }
@@ -136,23 +143,26 @@ pub fn text(low: &Lowering, provenance: bool) -> Result<String, String> {
     Ok(out)
 }
 
-/// The rows as JSON values, with provenance fields when asked.
-pub fn json_rows(low: &Lowering, provenance: bool) -> Result<Vec<Json>, String> {
+/// The rows as JSON values, with derived graph class and provenance fields when asked.
+pub fn json_rows(low: &Lowering, with_graph: bool, provenance: bool) -> Result<Vec<Json>, String> {
+    let classes = with_graph.then(|| graph::classify(&low.frame));
     let mut rows = Vec::new();
     for (i, row) in low.frame.rows().iter().enumerate() {
         let mut r = json!({
             "row": i,
             "id": row.id,
-            "class": row.class.as_str(),
             "labels": row.labels,
             "props": record_text(row)?,
             "members": row.members,
         });
+        if let Some(classes) = &classes {
+            r["class"] = json!(classes[i].as_str());
+        }
         if provenance {
             if let Some(p) = low.provenance.row(i as u32) {
                 r["span"] = json!([p.span.start, p.span.end]);
                 r["spelling"] = json!(p.spelling.as_str());
-                if let Some(a) = p.arrow {
+                if let Some(a) = &p.arrow {
                     r["arrow"] = json!({"family": family(a.family), "direction": direction(a.direction)});
                 }
                 r["label_separators"] = json!(p.label_seps.iter().map(|s| separator(*s)).collect::<Vec<_>>());
