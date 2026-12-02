@@ -2,7 +2,7 @@
 
 All notable changes to `gram-frame` are documented here.
 
-## [Unreleased]
+## [0.1.2] - 2026-12-02
 
 ### Changed
 - **Columns skip a leading byte order mark (`ADR-003` 2.1):** `Diagnostic.column`, `RelatedSpan.column` and the command's printed and JSON positions do not count a UTF-8 byte order mark at the start of a document. Spans and byte offsets still count it. A document with a BOM reports line 1 columns one character (three bytes) lower than in 0.1.1.
