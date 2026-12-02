@@ -96,3 +96,45 @@ fn custom_profile_uses_context_helpers() {
     assert_eq!((diags[0].line, diags[0].column), (2, 6));
     assert_eq!(ctx.text(&diags[0].span), "::");
 }
+
+#[test]
+fn a_profile_can_attach_related_locations() {
+    struct FirstLabel;
+    impl Profile for FirstLabel {
+        fn name(&self) -> &'static str {
+            "first-label"
+        }
+        fn check(&self, ctx: &ProfileContext<'_>) -> Vec<ProfileDiagnostic> {
+            let spans: Vec<_> = ctx.provenance().rows().iter().filter(|r| !r.label_spans.is_empty()).map(|r| r.label_spans[0].clone()).collect();
+            let Some((first, rest)) = spans.split_first() else { return Vec::new() };
+            rest.iter()
+                .map(|s| {
+                    let mut d = ctx.diagnostic("custom.label-again", Severity::Warning, s.clone(), "a label appears again", "Drop the repeat.");
+                    d.related.push(ctx.related("first label here", first.clone()));
+                    d
+                })
+                .collect()
+        }
+    }
+    let src = "(a:N)\n(b:M)";
+    let low = lower(src);
+    let diags = FirstLabel.check(&ProfileContext::new(src, &low));
+    assert_eq!(diags.len(), 1);
+    assert_eq!(diags[0].related.len(), 1);
+    assert_eq!(diags[0].related[0].label, "first label here");
+    assert_eq!((diags[0].related[0].line, diags[0].related[0].column), (1, 4));
+    assert_eq!(ctx_text(src, &diags[0].related[0].span), "N");
+}
+
+fn ctx_text<'a>(src: &'a str, span: &std::ops::Range<usize>) -> &'a str {
+    &src[span.clone()]
+}
+
+#[test]
+fn the_property_graph_profile_attaches_no_related_locations() {
+    let src = "(a:A)-[:R]->(b)\n[r:R | a, b]\n@k(1) (a)";
+    let low = lower(src);
+    let diags = gram_frame::PropertyGraph.check(&ProfileContext::new(src, &low));
+    assert!(!diags.is_empty());
+    assert!(diags.iter().all(|d| d.related.is_empty()));
+}

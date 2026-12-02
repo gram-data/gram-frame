@@ -25,10 +25,11 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 ```
 
 - **Read the `help:` line and apply it**, then run the check again. Every diagnostic has one.
+- A diagnostic can add `  related:` lines naming other places in the text, such as where an identifier was first defined. Open those lines before editing.
 - Exit status: `0` no errors, `1` an error was reported, `2` a usage or input problem (an unreadable file), `3` an internal error (report it).
 - A warning does not fail the exit status. Add `--strict` to fail on warnings too.
 - Add `--profile property-graph` to also enforce the built-in strict property-graph subset (dot-namespaced `pg.*` codes).
-- `--json` prints the same diagnostics as `gram lint --json` does (`rule` and `code` are the code above, `range` is 0-based line and UTF-16 character, `help` is the help text).
+- `--json` prints the same diagnostics as `gram lint --json` does (`rule` and `code` are the code above, `range` is 0-based line and UTF-16 character, `help` is the help text)). Where a diagnostic has them it also carries `focus_range` (the identifier at fault), `related` (other locations, each `{message, range}`), and `dropped` (how the dropped element was written: `node`, `arrow`, `bracket`, `path` or `annotation-shorthand`).
 
 ## The rules the diagnostics enforce
 
@@ -59,7 +60,7 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 ```bash
 gram-frame table file.gram                     # one row per element
 gram-frame table --graph file.gram             # add derived graph classes
-gram-frame table --provenance file.gram        # add spans, spelling, arrows
+gram-frame table --provenance file.gram        # add spans, spelling, arrows and their brackets
 gram-frame table --format json file.gram
 gram-frame table --format gram file.gram       # the corpus notation, one pattern per row
 ```

@@ -1,5 +1,6 @@
 //! Diagnostics (ADR-003): what went wrong, where, and whether the document is still valid.
 
+use crate::provenance::Spelling;
 use std::fmt;
 use std::ops::Range;
 
@@ -66,6 +67,26 @@ impl fmt::Display for Code {
     }
 }
 
+/// A secondary source location associated with a diagnostic (such as "first defined here").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelatedSpan {
+    /// Human-readable label explaining why this location is related.
+    pub label: String,
+    /// The text concerned, as half-open UTF-8 byte offsets into the document.
+    pub span: Range<usize>,
+    /// The line of `span.start`, counted from 1.
+    pub line: usize,
+    /// The column of `span.start` in UTF-8 bytes from the start of its line, counted from 1.
+    pub column: usize,
+}
+
+impl RelatedSpan {
+    pub(crate) fn new(lines: &LineIndex, label: impl Into<String>, span: Range<usize>) -> Self {
+        let (line, column) = lines.line_col(span.start);
+        RelatedSpan { label: label.into(), span, line, column }
+    }
+}
+
 /// One problem found in a document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
@@ -75,6 +96,9 @@ pub struct Diagnostic {
     pub severity: Severity,
     /// The text concerned, as half-open UTF-8 byte offsets into the document.
     pub span: Range<usize>,
+    /// Optional narrower span inside `span` highlighting the offending identifier token (set on
+    /// `duplicate-definition`, `endpoint-conflict`, and `containment-cycle` when named).
+    pub focus_span: Option<Range<usize>>,
     /// The line of `span.start`, counted from 1.
     pub line: usize,
     /// The column of `span.start` in UTF-8 bytes from the start of its line, counted from 1.
@@ -83,6 +107,12 @@ pub struct Diagnostic {
     pub message: String,
     /// What the author can do about it, for a person; never empty and not part of the contract.
     pub help: String,
+    /// Secondary source locations (such as `"first defined here"` or `"first written here"`).
+    pub related: Vec<RelatedSpan>,
+    /// How the dropped element was written, set on `duplicate-definition` and `endpoint-conflict`: the dropped
+    /// element has no row and no provenance, so this is the only record of whether it was a node, an arrow, a
+    /// bracket, or an annotation.
+    pub dropped: Option<Spelling>,
 }
 
 /// Byte offset of the start of each line, for O(log L) line and column lookup.
@@ -117,10 +147,13 @@ impl Diagnostic {
             code,
             severity: code.severity(),
             span,
+            focus_span: None,
             line,
             column,
             message: message.into(),
             help: help.into(),
+            related: Vec::new(),
+            dropped: None,
         }
     }
 }

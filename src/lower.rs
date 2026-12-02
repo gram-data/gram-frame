@@ -10,10 +10,12 @@
 //!    containment cycles, then derive classes members-first and report class conflicts.
 //! 5. **Number.** Assign handles (ADR-001 2.2) and build the table.
 
-use crate::diagnostic::{Code, Diagnostic, LineIndex};
+use crate::diagnostic::{Code, Diagnostic, LineIndex, RelatedSpan};
 use crate::frame::{Frame, Row};
-use crate::provenance::{Arrow, ArrowFamily, Direction, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling};
-use crate::value::{key_name, lower_value, name_text, text, ValueError};
+use crate::provenance::{
+    Arrow, ArrowFamily, Direction, ItemProvenance, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling,
+};
+use crate::value::{key_name, lower_value, name_text, named_children, text, ValueError};
 use gram_value::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -118,6 +120,8 @@ struct RawProp {
     sep_span: Range<usize>,
     value_span: Range<usize>,
     value_node_kind: String,
+    tag_span: Option<Range<usize>>,
+    array_items: Vec<ItemProvenance>,
 }
 
 struct Subject {
@@ -179,7 +183,33 @@ fn arrow_of(src: &str, n: Node<'_>) -> Arrow {
         Some('~') => ArrowFamily::Squiggle,
         _ => ArrowFamily::Single,
     };
-    Arrow { family, direction, span: n.byte_range() }
+    let mut open = None;
+    let mut close = None;
+    let mut c = n.walk();
+    for k in n.children(&mut c) {
+        match k.kind() {
+            "[" if open.is_none() => open = Some(k.start_byte()),
+            "]" => close = Some(k.end_byte()),
+            _ => {}
+        }
+    }
+    let brackets = open.zip(close).map(|(s, e)| s..e);
+    Arrow { family, direction, span: n.byte_range(), brackets }
+}
+
+/// The tag-name span and the scalar element provenance of a property value node.
+fn value_parts(n: Node<'_>) -> (Option<Range<usize>>, Vec<ItemProvenance>) {
+    match n.kind() {
+        "tagged_string" => (n.child_by_field_name("tag").map(|t| t.byte_range()), Vec::new()),
+        "array" => (
+            None,
+            named_children(n)
+                .into_iter()
+                .map(|e| ItemProvenance { span: e.byte_range(), node_kind: e.kind().to_string() })
+                .collect(),
+        ),
+        _ => (None, Vec::new()),
+    }
 }
 
 struct Doc<'s> {
@@ -230,6 +260,24 @@ impl<'s> Doc<'s> {
     fn report(&mut self, code: Code, span: Range<usize>, message: impl Into<String>, help: impl Into<String>) {
         let d = Diagnostic::new(self.line_index(), code, span, message, help);
         self.diags.push(d);
+    }
+
+    /// Report with an optional focus span (the offending identifier token) and related locations.
+    fn report_with(
+        &mut self,
+        code: Code,
+        span: Range<usize>,
+        focus: Option<Range<usize>>,
+        related: Vec<(&str, Range<usize>)>,
+        message: impl Into<String>,
+        help: impl Into<String>,
+    ) -> &mut Diagnostic {
+        let lines = self.line_index();
+        let mut d = Diagnostic::new(lines, code, span, message, help);
+        d.focus_span = focus;
+        d.related = related.into_iter().map(|(label, s)| RelatedSpan::new(lines, label, s)).collect();
+        self.diags.push(d);
+        self.diags.last_mut().expect("just pushed")
     }
 
     /// The line, from 1, that holds a byte offset.
@@ -374,20 +422,29 @@ impl<'s> Doc<'s> {
     /// Like `props`, but always returns the entries that were valid: the first of a repeated key, and every
     /// value that `gram-value` accepted. The flag says whether every entry was valid.
     fn props_lenient(&mut self, items: Vec<Item<'_>>) -> (Map, Vec<RawProp>, bool) {
-        let mut seen = HashSet::new();
+        let mut seen: HashMap<String, Range<usize>> = HashMap::new();
         let mut entries: Vec<(String, Value)> = Vec::new();
         let mut raw = Vec::new();
         let mut valid = true;
         for item in items {
-            if !seen.insert(item.key.clone()) {
+            if let Some(first) = seen.get(&item.key).cloned() {
                 let help = format!("Remove the repeated {:?} or rename it; a key may appear once in a record.", item.key);
-                self.report(Code::DuplicateKey, item.span, format!("property key {:?} is repeated", item.key), help);
+                self.report_with(
+                    Code::DuplicateKey,
+                    item.span,
+                    Some(item.key_span),
+                    vec![("first written here", first)],
+                    format!("property key {:?} is repeated", item.key),
+                    help,
+                );
                 valid = false;
                 continue;
             }
+            seen.insert(item.key.clone(), item.span.clone());
             let mut errs = Vec::new();
             match lower_value(self.src, item.value, &mut errs) {
                 Some(v) => {
+                    let (tag_span, array_items) = value_parts(item.value);
                     raw.push(RawProp {
                         key: item.key.clone(),
                         key_span: item.key_span,
@@ -395,15 +452,24 @@ impl<'s> Doc<'s> {
                         sep_span: item.sep_span,
                         value_span: item.value.byte_range(),
                         value_node_kind: item.value.kind().to_string(),
+                        tag_span,
+                        array_items,
                     });
                     entries.push((item.key, v));
                 }
                 None => {
                     for e in errs {
                         match e {
-                            ValueError::DuplicateKey { key, span } => {
+                            ValueError::DuplicateKey { key, span, first_span } => {
                                 let help = format!("Remove the repeated {key:?} or rename it; a key may appear once in a map.");
-                                self.report(Code::DuplicateKey, span, format!("map key {key:?} is repeated"), help);
+                                self.report_with(
+                                    Code::DuplicateKey,
+                                    span,
+                                    None,
+                                    vec![("first written here", first_span)],
+                                    format!("map key {key:?} is repeated"),
+                                    help,
+                                );
                             }
                             ValueError::InvalidValue { span, message } => {
                                 self.report(
@@ -640,9 +706,20 @@ impl<'s> Doc<'s> {
                 if table.contains_key(id) {
                     alive[d] = false;
                     let span = self.defs[d].span.clone();
-                    let first = self.line_of(self.defs[table[id]].span.start);
+                    let focus = self.defs[d].prov.id_span.clone();
+                    let first_span = self.defs[table[id]].span.clone();
+                    let first = self.line_of(first_span.start);
                     let help = format!("{id:?} was first defined on line {first}. To refer to it, write only the identifier; to define another element, use a different identifier.");
-                    self.report(Code::DuplicateDefinition, span, format!("{id:?} is already defined"), help);
+                    let dropped = self.defs[d].prov.spelling;
+                    self.report_with(
+                        Code::DuplicateDefinition,
+                        span,
+                        focus,
+                        vec![("first defined here", first_span)],
+                        format!("{id:?} is already defined"),
+                        help,
+                    )
+                    .dropped = Some(dropped);
                     continue;
                 }
                 if invalid.contains(id) {
@@ -766,10 +843,21 @@ impl<'s> Doc<'s> {
                 alias[d] = Some(orig);
             } else {
                 let span = self.defs[d].span.clone();
+                let focus = self.defs[d].prov.id_span.clone();
                 let id = self.defs[d].id.clone().unwrap_or_default();
-                let first = self.line_of(self.defs[orig].span.start);
+                let first_span = self.defs[orig].span.clone();
+                let first = self.line_of(first_span.start);
                 let help = format!("{id:?} was first defined on line {first}. Repeat it with the same endpoints, or give this relationship a different identifier.");
-                self.report(Code::EndpointConflict, span, format!("{id:?} is already a relationship between other endpoints"), help);
+                let dropped = self.defs[d].prov.spelling;
+                self.report_with(
+                    Code::EndpointConflict,
+                    span,
+                    focus,
+                    vec![("first defined here", first_span)],
+                    format!("{id:?} is already a relationship between other endpoints"),
+                    help,
+                )
+                .dropped = Some(dropped);
             }
         }
         for row in mt.iter_mut() {
@@ -799,9 +887,12 @@ impl<'s> Doc<'s> {
             for (_, members) in cycles {
                 let closing = *members.iter().max_by_key(|&&m| pos[m]).expect("a cycle has rows");
                 let span = self.defs[closing].span.clone();
-                self.report(
+                let focus = self.defs[closing].prov.id_span.clone();
+                self.report_with(
                     Code::ContainmentCycle,
                     span,
+                    focus,
+                    Vec::new(),
                     "a row contains itself through its members",
                     "Remove a member from one of the elements on the cycle so that none contains itself, directly or through its members.",
                 );
@@ -856,6 +947,8 @@ impl<'s> Doc<'s> {
                     sep_span: rp.sep_span,
                     value_span: rp.value_span,
                     value_node_kind: rp.value_node_kind,
+                    tag_span: rp.tag_span,
+                    array_items: rp.array_items,
                 });
             }
             prov.rows.push(RowProvenance {

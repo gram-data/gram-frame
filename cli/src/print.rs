@@ -108,7 +108,7 @@ pub fn text(low: &Lowering, with_graph: bool, provenance: bool) -> Result<String
     }
     head.extend(["id", "labels", "props", "members"]);
     if provenance {
-        head.extend(["span", "spelling", "arrow", "separators"]);
+        head.extend(["span", "spelling", "arrow", "brackets", "separators"]);
     }
     let mut table: Vec<Vec<String>> = vec![head.into_iter().map(String::from).collect()];
     for (i, row) in low.frame.rows().iter().enumerate() {
@@ -128,6 +128,12 @@ pub fn text(low: &Lowering, with_graph: bool, provenance: bool) -> Result<String
             cells.push(p.map(|p| p.spelling.as_str().to_string()).unwrap_or_default());
             cells.push(
                 p.and_then(|p| p.arrow.as_ref()).map(|a| format!("{}/{}", family(a.family), direction(a.direction))).unwrap_or_default(),
+            );
+            cells.push(
+                p.and_then(|p| p.arrow.as_ref())
+                    .and_then(|a| a.brackets.as_ref())
+                    .map(|b| format!("{}..{}", b.start, b.end))
+                    .unwrap_or_default(),
             );
             cells.push(p.map(|p| p.label_seps.iter().map(|s| separator(*s)).collect::<Vec<_>>().join(",")).unwrap_or_default());
         }
@@ -163,9 +169,41 @@ pub fn json_rows(low: &Lowering, with_graph: bool, provenance: bool) -> Result<V
                 r["span"] = json!([p.span.start, p.span.end]);
                 r["spelling"] = json!(p.spelling.as_str());
                 if let Some(a) = &p.arrow {
-                    r["arrow"] = json!({"family": family(a.family), "direction": direction(a.direction)});
+                    r["arrow"] = json!({
+                        "family": family(a.family),
+                        "direction": direction(a.direction),
+                        "span": [a.span.start, a.span.end],
+                        "brackets": a.brackets.as_ref().map(|b| [b.start, b.end]),
+                    });
                 }
                 r["label_separators"] = json!(p.label_seps.iter().map(|s| separator(*s)).collect::<Vec<_>>());
+                let props: Vec<Json> = low
+                    .provenance
+                    .props_of(i as u32)
+                    .iter()
+                    .map(|q| {
+                        let mut v = json!({
+                            "key": q.key,
+                            "key_span": [q.key_span.start, q.key_span.end],
+                            "value_span": [q.value_span.start, q.value_span.end],
+                            "value_node_kind": q.value_node_kind,
+                        });
+                        if let Some(t) = &q.tag_span {
+                            v["tag_span"] = json!([t.start, t.end]);
+                        }
+                        if !q.array_items.is_empty() {
+                            v["array_items"] = json!(q
+                                .array_items
+                                .iter()
+                                .map(|it| json!({"span": [it.span.start, it.span.end], "node_kind": it.node_kind}))
+                                .collect::<Vec<_>>());
+                        }
+                        v
+                    })
+                    .collect();
+                if !props.is_empty() {
+                    r["props_provenance"] = json!(props);
+                }
             }
         }
         rows.push(r);

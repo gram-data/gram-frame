@@ -1,12 +1,12 @@
 //! Lowering of property values from the syntax tree to `gram_value::Value`.
 
 use gram_value::Value;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::ops::Range;
 use tree_sitter::Node;
 
 pub(crate) enum ValueError {
-    DuplicateKey { key: String, span: Range<usize> },
+    DuplicateKey { key: String, span: Range<usize>, first_span: Range<usize> },
     InvalidValue { span: Range<usize>, message: String },
 }
 
@@ -118,7 +118,7 @@ pub(crate) fn key_name(src: &str, n: Node<'_>) -> String {
     }
 }
 
-fn named_children<'t>(n: Node<'t>) -> Vec<Node<'t>> {
+pub(crate) fn named_children<'t>(n: Node<'t>) -> Vec<Node<'t>> {
     let mut c = n.walk();
     n.named_children(&mut c)
         .filter(|k| k.kind() != "comment" && k.kind() != "doc_comment")
@@ -176,7 +176,7 @@ pub(crate) fn lower_value(src: &str, n: Node<'_>, errors: &mut Vec<ValueError>) 
             valid.then(|| Value::array(items))
         }
         "map" => {
-            let mut seen = HashSet::new();
+            let mut seen: HashMap<String, Range<usize>> = HashMap::new();
             let mut entries = Vec::new();
             let mut valid = true;
             for e in named_children(n) {
@@ -189,11 +189,12 @@ pub(crate) fn lower_value(src: &str, n: Node<'_>, errors: &mut Vec<ValueError>) 
                     continue;
                 };
                 let key = key_name(src, k);
-                if !seen.insert(key.clone()) {
-                    errors.push(ValueError::DuplicateKey { key, span: e.byte_range() });
+                if let Some(first_span) = seen.get(&key) {
+                    errors.push(ValueError::DuplicateKey { key, span: e.byte_range(), first_span: first_span.clone() });
                     valid = false;
                     continue;
                 }
+                seen.insert(key.clone(), e.byte_range());
                 match lower_value(src, v, errors) {
                     Some(val) => entries.push((key, val)),
                     None => valid = false,

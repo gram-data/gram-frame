@@ -30,7 +30,7 @@ A profile is a pure function (exposed via a `Profile` trait) evaluated **after**
 
 ### 2.2 Profile diagnostic shape and code namespacing
 
-Profile diagnostics carry the same fields as universal diagnostics (ADR-003 §2.1): `code`, `severity`, `span`, `line`, `column`, `message`, and non-empty `help`.
+Profile diagnostics carry the same fields as universal diagnostics (ADR-003 §2.1): `code`, `severity`, `span`, `line`, `column`, `message`, non-empty `help`, and `related` (secondary locations, built with `ProfileContext::related`). A profile rule that compares two places, such as a later use against its first definition, attaches the first as a related location. The built-in `property-graph` profile attaches none, since each of its rules concerns a single element. A profile has no `focus_span` or `dropped`, which describe universal identity diagnostics.
 
 To guarantee that profile codes never collide with universal Layer 2 codes (ADR-003 §2.4):
 

@@ -82,6 +82,8 @@ pub struct Arrow {
     pub direction: Direction,
     /// The byte span of the arrow token itself (distinct from `RowProvenance::span`, which covers the hop).
     pub span: Range<usize>,
+    /// The byte span of `[...]` inside the arrow token, when present.
+    pub brackets: Option<Range<usize>>,
 }
 
 /// The separator written before a label.
@@ -115,9 +117,18 @@ pub struct RowProvenance {
     pub doc_comment: Option<Range<usize>>,
 }
 
+/// The syntax facts of one scalar element inside a top-level array property value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemProvenance {
+    /// The byte span of the element.
+    pub span: Range<usize>,
+    /// The `tree-sitter-gram` node kind of the element (such as `integer`, `string_literal`, or `tagged_string`).
+    pub node_kind: String,
+}
+
 /// The syntax facts of one top-level property of a row.
 ///
-/// Values nested in arrays and maps have no record.
+/// Values nested in maps have no record; scalar elements of top-level arrays are recorded in `array_items`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropProvenance {
     /// The row the property belongs to.
@@ -134,6 +145,10 @@ pub struct PropProvenance {
     pub value_span: Range<usize>,
     /// The `tree-sitter-gram` node kind the value was lowered from, such as `octal` or `string_literal`.
     pub value_node_kind: String,
+    /// For `tagged_string` values, the byte span of the tag name.
+    pub tag_span: Option<Range<usize>>,
+    /// For `array` values, the byte span and node kind of each scalar element in source order.
+    pub array_items: Vec<ItemProvenance>,
 }
 
 /// Provenance of every row of a frame: one [`RowProvenance`] per row, indexed by handle, and the property

@@ -291,3 +291,40 @@ fn the_frame_row_spans_the_text_and_its_header_properties_are_recorded() {
     assert_eq!(kinds, [("kind", "string_literal"), ("n", "octal")]);
     assert_eq!(text(src, &props[1].value_span), "010");
 }
+
+#[test]
+fn array_items_record_each_scalar_element() {
+    let src = "(n {xs: [1, \"a\", date`2024-01-01`], t: 5})";
+    let out = lower(src);
+    let props = out.provenance.props_of(1);
+    let xs = props.iter().find(|p| p.key == "xs").unwrap();
+    let items: Vec<_> = xs.array_items.iter().map(|i| (text(src, &i.span), i.node_kind.as_str())).collect();
+    assert_eq!(items, [("1", "integer"), ("\"a\"", "string_literal"), ("date`2024-01-01`", "tagged_string")]);
+    let t = props.iter().find(|p| p.key == "t").unwrap();
+    assert!(t.array_items.is_empty());
+}
+
+#[test]
+fn tag_span_covers_the_tag_name() {
+    let src = "(n {d: date`2024-01-01`, s: \"x\"})";
+    let out = lower(src);
+    let props = out.provenance.props_of(1);
+    let d = props.iter().find(|p| p.key == "d").unwrap();
+    assert_eq!(text(src, d.tag_span.as_ref().unwrap()), "date");
+    let s = props.iter().find(|p| p.key == "s").unwrap();
+    assert!(s.tag_span.is_none());
+}
+
+#[test]
+fn arrow_brackets_cover_the_relationship_subject() {
+    let src = "(a)-[r:R]->(b)\n(c)-->(d)\n(e)=[:S]=>(f)";
+    let out = lower(src);
+    let arrows: Vec<_> = out
+        .provenance
+        .rows()
+        .iter()
+        .filter_map(|r| r.arrow.as_ref())
+        .map(|a| a.brackets.as_ref().map(|b| text(src, b)))
+        .collect();
+    assert_eq!(arrows, [Some("[r:R]"), None, Some("[:S]")]);
+}

@@ -2,6 +2,18 @@
 
 All notable changes to `gram-frame` are documented here.
 
+## [Unreleased]
+
+### Added
+- **Structured secondary locations on diagnostics (`ADR-003`, issue #2):** `Diagnostic.related` (`RelatedSpan {label, span, line, column}`) points at the first definition on `duplicate-definition` and `endpoint-conflict` and at the first occurrence on `duplicate-key`, including keys in nested maps. `ProfileDiagnostic.related` and `ProfileContext::related` give profiles the same.
+- **`Diagnostic.focus_span`:** the identifier token inside `span` on `duplicate-definition`, `endpoint-conflict` and `containment-cycle` (and the key on `duplicate-key`).
+- **`Diagnostic.dropped`:** how a dropped duplicate definition or conflicting arrow was written (`Spelling`), so a consumer can tell a node colliding with a relationship from two colliding nodes.
+- **More provenance for strict consumers and fixers (`ADR-004`):** `PropProvenance.array_items` (span and node kind of each scalar element of a top-level array), `PropProvenance.tag_span` (the tag name of a tagged string), and `Arrow.brackets` (the `[...]` inside an arrow).
+- **CLI:** `check` prints `related:` lines and adds `focus_range`, `related` and `dropped` to `--json`; `table --provenance` shows arrow brackets, and its `json` output adds the arrow span and brackets and a `props_provenance` list.
+
+### Changed
+- `Diagnostic`, `ProfileDiagnostic`, `Arrow` and `PropProvenance` gained public fields, which breaks code that builds them with struct literals.
+
 ## [0.1.0] - 2026-12-02
 
 Initial release of the `gram-frame` Rust library and `gram-frame` CLI (`gram-frame-cli`).

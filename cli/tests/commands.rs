@@ -43,7 +43,7 @@ fn an_error_exits_one_with_a_located_line() {
     assert_eq!(o.status.code(), Some(1));
     assert_eq!(
         stdout(&o),
-        "-e:2:1: error[duplicate-definition]: \"a\" is already defined\n  help: \"a\" was first defined on line 1. To refer to it, write only the identifier; to define another element, use a different identifier.\n"
+        "-e:2:1: error[duplicate-definition]: \"a\" is already defined\n  help: \"a\" was first defined on line 1. To refer to it, write only the identifier; to define another element, use a different identifier.\n  related: -e:1:1: first defined here\n"
     );
 }
 
@@ -214,4 +214,50 @@ fn profile_flag_runs_property_graph_in_check_and_table() {
 fn an_expression_and_paths_together_are_a_usage_error() {
     let o = run(&["check", "-e", "(a)", "file.gram"]);
     assert_eq!(o.status.code(), Some(2));
+}
+
+#[test]
+fn text_output_lists_related_locations() {
+    let o = run(&["check", "-e", "(a {k: 1})\n(a {k: 2})"]);
+    assert!(stdout(&o).contains("\n  related: -e:1:1: first defined here\n"), "{}", stdout(&o));
+    let o = run(&["check", "-e", "(a {k: 1, k: 2})"]);
+    assert!(stdout(&o).contains("  related: -e:1:5: first written here"), "{}", stdout(&o));
+}
+
+#[test]
+fn json_adds_focus_related_and_dropped_where_a_diagnostic_has_them() {
+    let o = run(&["check", "--json", "-e", "(a {k: \"é\"})\n(b)-[a:K]->(c)"]);
+    let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let d = &v["files"][0]["diagnostics"][0];
+    assert_eq!(d["code"], "duplicate-definition");
+    assert_eq!(d["dropped"], "arrow");
+    assert_eq!(d["focus_range"]["start"], serde_json::json!({"line": 1, "character": 5}));
+    assert_eq!(d["related"][0]["message"], "first defined here");
+    assert_eq!(d["related"][0]["range"]["start"], serde_json::json!({"line": 0, "character": 0}));
+    // The shared fields keep their `gram lint --json` names and order, and a diagnostic with no extras has none.
+    let o = run(&["check", "--json", "-e", "(a)-[:K]->(b)"]);
+    let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let d = v["files"][0]["diagnostics"][0].as_object().unwrap();
+    assert!(!d.contains_key("related") && !d.contains_key("focus_range") && !d.contains_key("dropped"));
+}
+
+#[test]
+fn provenance_shows_brackets_tag_spans_and_array_items() {
+    let o = run(&["table", "--provenance", "-e", "(a)-[r:R]->(b)"]);
+    assert!(stdout(&o).contains("brackets"), "{}", stdout(&o));
+    assert!(stdout(&o).contains("4..9"), "{}", stdout(&o));
+
+    let src = "(n {xs: [1, \"a\"], d: date`2024-01-01`})-[r:R]->(m:M)";
+    let o = run(&["table", "--format", "json", "--provenance", "-e", src]);
+    let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let rows = v["files"][0]["rows"].as_array().unwrap();
+    let rel = rows.iter().find(|r| r["id"] == "r").unwrap();
+    assert!(rel["arrow"]["brackets"].is_array());
+    assert!(rel["arrow"]["span"].is_array());
+    let n = rows.iter().find(|r| r["id"] == "n").unwrap();
+    let props = n["props_provenance"].as_array().unwrap();
+    let xs = props.iter().find(|p| p["key"] == "xs").unwrap();
+    assert_eq!(xs["array_items"][1]["node_kind"], "string_literal");
+    let d = props.iter().find(|p| p["key"] == "d").unwrap();
+    assert!(d["tag_span"].is_array());
 }

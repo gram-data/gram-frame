@@ -29,9 +29,9 @@ pub mod profile;
 mod provenance;
 mod value;
 
-pub use diagnostic::{Code, Diagnostic, Severity};
+pub use diagnostic::{Code, Diagnostic, RelatedSpan, Severity};
 pub use frame::{Frame, Handle, Row, Violation};
 pub use graph::{classify, derive_class, GraphClass, Shape};
 pub use lower::{lower, Lowering};
 pub use profile::{Profile, ProfileContext, ProfileDiagnostic, PropertyGraph};
-pub use provenance::{Arrow, ArrowFamily, Direction, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling};
+pub use provenance::{Arrow, ArrowFamily, Direction, ItemProvenance, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling};

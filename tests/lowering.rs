@@ -710,3 +710,81 @@ fn every_diagnostic_has_a_help() {
         }
     }
 }
+
+// ---- ADR-003: related spans and focus spans ---------------------------------------------------
+
+#[test]
+fn duplicate_definition_has_focus_and_related_spans() {
+    let src = "(a:N)\n(a:M)";
+    let out = lower(src);
+    let d = &out.diagnostics[0];
+    assert_eq!(d.code.as_str(), "duplicate-definition");
+    assert_eq!(&src[d.span.clone()], "(a:M)");
+    assert_eq!(&src[d.focus_span.clone().unwrap()], "a");
+    assert_eq!(d.related.len(), 1);
+    assert_eq!(d.related[0].label, "first defined here");
+    assert_eq!(&src[d.related[0].span.clone()], "(a:N)");
+    assert_eq!((d.related[0].line, d.related[0].column), (1, 1));
+}
+
+#[test]
+fn endpoint_conflict_has_focus_and_related_spans() {
+    let src = "(a:N)-[r:R]->(b:N)\n(a)-[r]->(c:N)";
+    let out = lower(src);
+    let d = out.diagnostics.iter().find(|d| d.code.as_str() == "endpoint-conflict").unwrap();
+    assert_eq!(&src[d.focus_span.clone().unwrap()], "r");
+    assert_eq!(d.related[0].label, "first defined here");
+    assert_eq!(d.related[0].line, 1);
+}
+
+#[test]
+fn containment_cycle_has_a_focus_span_when_named() {
+    let src = "(a)-[a:R]->(b)";
+    let out = lower(src);
+    let d = out.diagnostics.iter().find(|d| d.code.as_str() == "containment-cycle").unwrap();
+    assert_eq!(&src[d.focus_span.clone().unwrap()], "a");
+}
+
+#[test]
+fn duplicate_key_relates_to_the_first_occurrence() {
+    let src = "(a {k: 1, k: 2})";
+    let out = lower(src);
+    let d = &out.diagnostics[0];
+    assert_eq!(&src[d.span.clone()], "k: 2");
+    assert_eq!(&src[d.focus_span.clone().unwrap()], "k");
+    assert_eq!(&src[d.related[0].span.clone()], "k: 1");
+    assert_eq!(d.related[0].label, "first written here");
+
+    let msrc = "(a {m: {x: 1, x: 2}})";
+    let md = &lower(msrc).diagnostics[0];
+    assert_eq!(&msrc[md.span.clone()], "x: 2");
+    assert_eq!(&msrc[md.related[0].span.clone()], "x: 1");
+}
+
+#[test]
+fn diagnostics_without_a_second_location_have_empty_related() {
+    for d in lower("(a {k: ```true\nx\n```})").diagnostics {
+        assert!(d.related.is_empty());
+        assert!(d.focus_span.is_none());
+    }
+}
+
+#[test]
+fn a_dropped_duplicate_records_how_it_was_written() {
+    use gram_frame::Spelling;
+    let cases = [
+        ("(a:Person)\n(a:Again)", Spelling::Node),
+        ("(a:Person)\n(b)-[a:KNOWS]->(c)", Spelling::Arrow),
+        ("(a:Person)\n[a:Group | b]", Spelling::Bracket),
+        ("(a:Person)\n@k(1) @@a (b)", Spelling::AnnotationShorthand),
+    ];
+    for (src, want) in cases {
+        let out = lower(src);
+        let d = out.diagnostics.iter().find(|d| d.code.as_str() == "duplicate-definition").unwrap_or_else(|| panic!("{src}: {:?}", out.diagnostics));
+        assert_eq!(d.dropped, Some(want), "{src}");
+    }
+    let out = lower("(a:N)-[r:R]->(b:N)\n(a)-[r]->(c:N)");
+    let d = out.diagnostics.iter().find(|d| d.code.as_str() == "endpoint-conflict").unwrap();
+    assert_eq!(d.dropped, Some(Spelling::Arrow));
+    assert!(lower("(a {k: 1, k: 2})").diagnostics.iter().all(|d| d.dropped.is_none()));
+}

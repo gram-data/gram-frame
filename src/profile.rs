@@ -4,7 +4,7 @@
 //! (the graph-neutral [`Frame`], its [`Provenance`], and universal diagnostics) and emits
 //! dot-namespaced [`ProfileDiagnostic`]s that cannot collide with Layer 2's hyphenated codes.
 
-use crate::diagnostic::{LineIndex, Severity};
+use crate::diagnostic::{LineIndex, RelatedSpan, Severity};
 use crate::frame::Frame;
 use crate::graph::{classify, GraphClass};
 use crate::lower::Lowering;
@@ -33,6 +33,8 @@ pub struct ProfileDiagnostic {
     pub message: String,
     /// Human-readable remediation; never empty.
     pub help: String,
+    /// Secondary source locations associated with this diagnostic.
+    pub related: Vec<RelatedSpan>,
 }
 
 impl fmt::Display for ProfileDiagnostic {
@@ -88,6 +90,12 @@ impl<'a> ProfileContext<'a> {
         &self.src[start..end]
     }
 
+    /// Build a [`RelatedSpan`] with `line` and `column` derived from `span.start`.
+    pub fn related(&self, label: impl Into<String>, span: Range<usize>) -> RelatedSpan {
+        let lines = self.lines.get_or_init(|| LineIndex::new(self.src));
+        RelatedSpan::new(lines, label, span)
+    }
+
     /// Build a [`ProfileDiagnostic`] with `line` and `column` derived from `span.start`.
     ///
     /// Profile codes must contain a dot (`.`) per ADR-007 2.2.
@@ -111,6 +119,7 @@ impl<'a> ProfileContext<'a> {
             column,
             message: message.into(),
             help: help.into(),
+            related: Vec::new(),
         }
     }
 }
