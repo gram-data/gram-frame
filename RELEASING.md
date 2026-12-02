@@ -26,6 +26,12 @@ Both workspace crates share one version and are released together by pushing a t
    bin = "gram-frame"
    ```
 
+## Versioning before 1.0
+
+While `relate-gram` is the one known consumer, a patch release (0.1.x) may change the public API and reported values: new public fields or types, and changed `line`/`column`, `message` or `help`. Every such change is listed in `CHANGELOG.md` under Added or Changed. Consumers that need stability pin an exact version (`=0.1.2`) and read the changelog before bumping.
+
+Two things hold across patch releases: the corpus (`conformance/`) changes only by adding cases or by an ADR amendment, and diagnostic `code` strings and byte `span`s are not renamed or re-based without an ADR. A second consumer, or a declared stable API, ends this policy and moves breaking changes to minor releases.
+
 ## Cutting a release
 
 1. Bump `version` in `Cargo.toml` and `cli/Cargo.toml` (including the `gram-frame` dependency version in `cli/Cargo.toml`) and update `CHANGELOG.md`.
