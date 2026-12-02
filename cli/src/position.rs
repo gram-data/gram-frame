@@ -1,5 +1,6 @@
 //! Positions in a source text. The library reports UTF-8 byte offsets; the command line prints characters and
-//! JSON carries UTF-16 code units, as `gram lint` does (ADR-006 2.2).
+//! JSON carries UTF-16 code units, as `gram lint` does (ADR-006 2.2). A leading byte order mark is not counted in
+//! a column (ADR-003 2.1).
 
 /// A position found from a byte offset.
 pub struct Pos {
@@ -30,7 +31,11 @@ impl<'a> LineIndex<'a> {
             at -= 1;
         }
         let line = self.starts.partition_point(|&s| s <= at) - 1;
-        let before = &self.src[self.starts[line]..at];
+        let mut from = self.starts[line];
+        if line == 0 && self.src.starts_with('\u{feff}') {
+            from = from.max('\u{feff}'.len_utf8()).min(at);
+        }
+        let before = &self.src[from..at];
         Pos { line, chars: before.chars().count(), utf16: before.encode_utf16().count() }
     }
 }

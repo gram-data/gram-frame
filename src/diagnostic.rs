@@ -119,6 +119,8 @@ pub struct Diagnostic {
 pub(crate) struct LineIndex {
     starts: Vec<usize>,
     len: usize,
+    /// Bytes of a leading byte order mark, which no column counts (ADR-003 2.1).
+    bom: usize,
 }
 
 impl LineIndex {
@@ -129,14 +131,16 @@ impl LineIndex {
                 starts.push(i + 1);
             }
         }
-        LineIndex { starts, len: src.len() }
+        LineIndex { starts, len: src.len(), bom: if src.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 } }
     }
 
-    /// 1-based line and 1-based UTF-8 byte column of a byte offset.
+    /// 1-based line and 1-based UTF-8 byte column of a byte offset. A leading byte order mark is not counted:
+    /// the first character after it is column 1 of line 1.
     pub(crate) fn line_col(&self, offset: usize) -> (usize, usize) {
         let offset = offset.min(self.len);
         let idx = self.starts.partition_point(|&s| s <= offset) - 1;
-        (idx + 1, offset - self.starts[idx] + 1)
+        let start = if idx == 0 { self.bom } else { self.starts[idx] };
+        (idx + 1, offset.saturating_sub(start) + 1)
     }
 }
 

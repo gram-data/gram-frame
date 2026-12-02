@@ -28,7 +28,7 @@ A diagnostic has these fields:
 | `severity` | `error` or `warning` | An `error` makes the document invalid. A `warning` does not. |
 | `span` | pair of byte offsets, half-open | The text the diagnostic points at, in the original document, as UTF-8 byte offsets. |
 | `focus_span` | optional pair of byte offsets | Optional narrower span inside `span` highlighting the offending identifier token (set on `duplicate-definition`, `endpoint-conflict`, and `containment-cycle` when the row is named). Not compared in conformance. |
-| `line`, `column` | positive integers | Derived from `span.start`: line from 1, column from 1 counted in UTF-8 bytes from the line start. Derived, not independent. |
+| `line`, `column` | positive integers | Derived from `span.start`: line from 1, column from 1 counted in UTF-8 bytes from the line start. A leading byte order mark (U+FEFF, three bytes) at the start of the document is not counted: the first character after it is column 1 of line 1. `span` still counts the mark's bytes. Derived, not independent. |
 | `message` | string | For people. Not compared in conformance. |
 | `help` | string | For people: what the author can do about it, in a sentence or two. Every diagnostic has one, and it is never empty. It may point at related text in words, such as the line of the first definition. Not compared in conformance. |
 | `related` | list of `{label, span, line, column}` | Secondary source locations (such as `"first defined here"` on `duplicate-definition` / `endpoint-conflict`, or `"first written here"` on `duplicate-key`). Not compared in conformance. |
@@ -80,6 +80,8 @@ A consumer profile that rejects more than the universal rules (for example, no m
 3.4. **Allow stopping at any point, with no required first-error report.** Rejected: conformance would then verify nothing about invalid documents.
 
 3.5. **Warnings in a separate channel from errors, or no warnings at all.** Rejected: an implicit node changes the frame (it adds a row), so a consumer comparing frames needs to know it was created, and one ordered list with a severity is simpler for editors and runners to consume than two lists.
+
+3.6. **Count a leading byte order mark in line 1's columns.** Rejected: editors and language-server clients treat the mark as encoding metadata and not as a character, so a column that counts it points one position to the right of where an editor shows the problem. Byte offsets still count the mark, so a consumer that wants the raw position has it in `span`.
 
 ## 4. Consequences
 
