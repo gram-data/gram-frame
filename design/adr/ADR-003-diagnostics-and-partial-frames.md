@@ -28,7 +28,7 @@ A diagnostic has these fields:
 | `severity` | `error` or `warning` | An `error` makes the document invalid. A `warning` does not. |
 | `span` | pair of byte offsets, half-open | The text the diagnostic points at, in the original document, as UTF-8 byte offsets. |
 | `focus_span` | optional pair of byte offsets | Optional narrower span inside `span` highlighting the offending identifier token (set on `duplicate-definition`, `endpoint-conflict`, and `containment-cycle` when the row is named). Not compared in conformance. |
-| `line`, `column` | positive integers | Derived from `span.start`: line from 1, column from 1 counted in UTF-8 bytes from the line start. Derived, not independent. |
+| `line`, `column` | positive integers | Derived from `span.start`: line from 1, column from 1 counted in UTF-8 bytes from the line start. A leading byte order mark (U+FEFF, three bytes) at the start of the document is not counted: the first character after it is column 1 of line 1. `span` still counts the mark's bytes. Derived, not independent. |
 | `message` | string | For people. Not compared in conformance. |
 | `help` | string | For people: what the author can do about it, in a sentence or two. Every diagnostic has one, and it is never empty. It may point at related text in words, such as the line of the first definition. Not compared in conformance. |
 | `related` | list of `{label, span, line, column}` | Secondary source locations (such as `"first defined here"` on `duplicate-definition` / `endpoint-conflict`, or `"first written here"` on `duplicate-key`). Not compared in conformance. |
@@ -72,6 +72,8 @@ A consumer profile that rejects more than the universal rules (for example, no m
 ## 3. Alternatives Considered
 
 3.1. **Numeric codes such as `GF0007`.** Rejected: the corpus and the logs are read by people, and a numeric code needs a lookup for every sighting. Hyphenated words are already the identifier style of the neighboring `gram-value` corpus.
+
+3.2a. **Count a leading byte order mark in line 1's columns.** Rejected: editors and language-server clients treat the mark as encoding metadata and not as a character, so a column that counts it points one position to the right of where an editor shows the problem. Byte offsets still count the mark, so a consumer that wants the raw position has it in `span`.
 
 3.2. **Line and column as the primary position.** Rejected: column units (bytes, code points, UTF-16 units) differ between languages. Byte offsets are unambiguous, and line and column can be derived by any consumer.
 

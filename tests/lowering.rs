@@ -788,3 +788,16 @@ fn a_dropped_duplicate_records_how_it_was_written() {
     assert_eq!(d.dropped, Some(Spelling::Arrow));
     assert!(lower("(a {k: 1, k: 2})").diagnostics.iter().all(|d| d.dropped.is_none()));
 }
+
+#[test]
+fn a_leading_byte_order_mark_is_not_counted_in_columns() {
+    // The mark takes bytes 0..3; the span still counts them, the column does not.
+    let src = "\u{feff}(a:N) (a:M)";
+    let out = lower(src);
+    let d = out.diagnostics.iter().find(|d| d.code.as_str() == "duplicate-definition").unwrap();
+    assert_eq!((d.line, d.column), (1, 7));
+    let first = lower("\u{feff}(a {k: 1, k: 2})");
+    let d = first.diagnostics.iter().find(|d| d.code.as_str() == "duplicate-key").unwrap();
+    assert_eq!(d.span.start, 3 + "(a {k: 1, ".len());
+    assert_eq!((d.line, d.column), (1, 11));
+}
