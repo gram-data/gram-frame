@@ -303,7 +303,13 @@ fn table(args: TableArgs) -> ExitCode {
                 println!("==> {} <==", src.path);
                 print!("{t}");
             }),
-            Format::Json => print::json_rows(&low, args.graph, args.provenance).map(|rows| json_files.push(json!({"path": src.path, "rows": rows}))),
+            Format::Json => print::json_rows(&low, args.graph, args.provenance).map(|rows| {
+                let mut file = json!({"path": src.path, "rows": rows});
+                if args.provenance {
+                    file["string_spans"] = json!(low.provenance.string_spans().iter().map(|r| [r.start, r.end]).collect::<Vec<_>>());
+                }
+                json_files.push(file);
+            }),
         };
         if let Err(e) = rendered {
             eprintln!("gram-frame: {}: {e}", src.path);

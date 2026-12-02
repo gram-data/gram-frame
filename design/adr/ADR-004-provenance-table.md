@@ -54,6 +54,12 @@ The property values, the elements of array values and the entries of map values 
 
 Elements that produce no row (invalid definitions, dropped duplicates, identifier-only restatements) have no provenance record. Their location is carried by the diagnostic that reports them, and for a dropped duplicate definition or conflicting arrow that diagnostic also records how the element was written (`dropped`, ADR-003 2.1).
 
+A dropped element can still hold text that a tool editing the document must not split, so the multi-line strings are listed separately.
+
+### 2.3a Multi-line string spans
+
+`Provenance` also lists the byte span of every string that contains a line break, in source order, whether the string is in an element the frame keeps, in one it drops, or in text with a syntax error. In gram these are the fenced strings (` ``` `, with or without a tag); a quoted string cannot contain a raw newline, and a comment that mentions a fence is not a string. A tool that inserts a line (a comment above a diagnostic's line, for example) takes its protected ranges from this list and does not start a line inside one. The list comes from the syntax tree, not from the rows, so the definition of a fenced string stays with the grammar. `table --provenance --format json` shows the list as `string_spans` on each file.
+
 ### 2.4 Profiles that need provenance
 
 A profile that checks spelling (arrow family, `:` versus `::`) must run on Layer 2. A profile that checks only the element table can run on any conforming producer, so a Layer 3 parser can implement it.

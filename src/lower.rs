@@ -50,7 +50,27 @@ pub fn lower(src: &str) -> Lowering {
     let mut doc = Doc { src, lines: None, defs: Vec::new(), node_refs: Vec::new(), bare_refs: Vec::new(), diags: Vec::new() };
     syntax_diagnostics(&mut doc, root);
     doc.collect(root);
-    doc.finish()
+    let mut low = doc.finish();
+    low.provenance.string_spans = multiline_strings(src, root);
+    low
+}
+
+/// The span of every string node whose text contains a line break, in source order.
+fn multiline_strings(src: &str, root: Node<'_>) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        if matches!(n.kind(), "string_literal" | "tagged_string") {
+            if src[n.byte_range()].contains('\n') {
+                out.push(n.byte_range());
+            }
+            continue;
+        }
+        let mut c = n.walk();
+        let children: Vec<_> = n.children(&mut c).collect();
+        stack.extend(children.into_iter().rev());
+    }
+    out
 }
 
 // ---- pending elements -----------------------------------------------------------------------
