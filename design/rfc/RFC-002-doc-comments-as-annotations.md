@@ -76,7 +76,7 @@ An explicit `[:Doc {...} | Person]` written by hand and a comment that lowers to
 
 The annotation's record carries what the comment says: the description, the language, aliases, references, documentation of labels, documentation of properties, and any other tag. A candidate direction is to give each of these a reserved field whose name begins with `@`, with the language as a `@language` field, and to hold the documentation of each property as an entry keyed by the property name. Within a `Doc` record the `@` prefix marks metadata, so the fields cannot collide with the names of the properties it documents; a documented property whose own name begins with `@` is an edge that child decisions have to settle. Field names and the map layout are for those decisions.
 
-A gram record allows a map as a property value, and a map's own entries may be scalars or arrays of scalars. A map inside a map is a syntax error. The property entries fit that limit, and structured attribute values would not.
+A gram record allows a map as a property value, and a map's own entries may be scalars or arrays of scalars. A map inside a map is a syntax error. The property entries fit that limit, and structured attribute values would not. Derived field values are plain strings, arrays of strings, or flat maps of those — gramdoc text is not re-parsed as typed gram property values. Because a gram record or map allows each key once, repeated single-valued or same-named tags within one comment (such as two `@language` tags or two `@property name` entries) cannot both occupy the same key (7.10).
 
 ### 5.3 Attachment
 
@@ -87,7 +87,7 @@ A comment documents the element that follows it. The candidate rules follow the 
 - Only a comment immediately before an element attaches. A plain `//` or `/* */` comment between them breaks the attachment, and the doc comment is then an orphan.
 - In a chain of hops, a comment before the chain documents the chain's first row (the path, or the only relationship). A comment between hops documents nothing.
 - Several doc comments in a row before one element each lower to their own `Doc`, in source order.
-- A comment before a reference documents the row the reference resolves to, including an implicit node. A comment before a reference that resolves to no row is an orphan.
+- A comment before a reference documents the row the reference resolves to, including an implicit node. A comment before a reference that resolves to no row is an orphan. A comment before a definition that is itself dropped (for example, a duplicate definition or a subject with a repeated key) drops silently with that definition under the normal cascade rule, without emitting a second diagnostic.
 - A comment with no element after it in its container is an orphan and is reported.
 - A comment before an explicit `[:Doc ...]` pattern documents that annotation, like any other element. Whether it should instead fill the `Doc` is open (7.7).
 
@@ -101,7 +101,7 @@ Doc comment lowering belongs to Layer 2, the semantic parser that reads the synt
 
 ### 5.6 Diagnostics
 
-Two conditions are reported with source positions: a doc comment with no target, and text inside a comment that gramdoc cannot parse, with the position inside the comment. Whether checks that need profile knowledge, such as a documented property that does not exist on the element, belong to the universal layer is open (7.4).
+Three conditions are reported with source positions: a doc comment with no target, text inside a comment that gramdoc cannot parse (with the position inside the comment), and a repeated single-valued or keyed tag within one comment (if disallowed, 7.10). When a doc comment fails to lower, only its `Doc` annotation row is dropped; the target element it precedes stays in the frame. Diagnostic severities (error or warning) and exact codes belong to child ADRs (7.10). Whether checks that need profile knowledge, such as a documented property that does not exist on the element, belong to the universal layer is open (7.4).
 
 ### 5.7 Existing decisions this affects
 
@@ -142,6 +142,8 @@ A further effect is on existing documents. Any document with doc comments now yi
 7.8. **Parsers that skip comments.** A direct-to-frame parser that ignores comments will accept a document containing doc comments and emit a frame without their `Doc` rows. The frame rules require such a parser to match the full semantic parser on the subset it accepts. Whether a parser that does not lower doc comments must diagnose or reject documents that contain them, so the difference is not silent, is open.
 
 7.9. **Compatibility of existing frames.** Documents with doc comments produce different frames after this change, and consumers that keep row handles across versions would see them shift. Whether the change needs a version boundary, a notice, or neither is open.
+
+7.10. **Repeated tags, empty comments, and diagnostic severity.** Within a single comment, multi-valued tags such as `@alias` or `@reference` accumulate into arrays, whereas single-valued tags (`@language`) and keyed tags (`@property name`) map to a single key in the derived `Doc` record or map. Whether repeating such a tag inside one comment is an error (matching `duplicate-key`) or merges, whether an empty or whitespace-only doc comment (`/** */`) produces an empty `Doc` row, produces nothing, or is diagnosed, and whether orphan comments and gramdoc parse failures carry `error` or `warning` severity are left to child ADRs.
 
 ## 8. ADRs
 
