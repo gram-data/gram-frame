@@ -12,7 +12,7 @@ adrs: []
 
 [gram](https://github.com/gram-data/tree-sitter-gram) is a text notation for graph-shaped data, and tools that read it are written in many languages. The `tree-sitter-gram` grammar ships bindings for C, Go, Node, Python, Rust and Swift, and TypeScript programs use the Node binding. What those bindings return is a syntax tree. A tool that wants to know what a document means has to do more: resolve identifiers into elements, merge repeated mentions of one element, lower property values, and report problems such as a repeated key or an unresolved reference. `gram-frame` does this work and produces the **frame**, a flat table with one row per element, plus diagnostics and **provenance** (where each element was written, and how). Today it exists only as a Rust library and command.
 
-A reader of gram in Python, TypeScript, Go or Swift therefore either re-implements the semantics, with a real chance of disagreeing with the Rust version, or does without them. The frame can be offered in those languages in two ways: native ports checked by a shared conformance corpus, or one shared core exposed to each language. A prototype in one language would decide between them. The first batch is Rust, Python and TypeScript; Go and Swift follow.
+A reader of gram in Python, TypeScript, Go or Swift therefore either re-implements the semantics, with a real chance of disagreeing with the Rust version, or does without them. The frame can be offered in those languages in two ways: native ports checked by a shared conformance corpus, or one shared core exposed to each language. A prototype in one language decides between them, and one has been built for Python (5.6): both strategies pass the whole corpus, they agree on every valid document tried, and they differ only in how a document with several errors is reported. The first batch is Rust, Python and TypeScript; Go and Swift follow.
 
 The aim is that gram written in one language reads in another with no loss of fidelity or intent. That has levels. The lowest is that the two readers produce equivalent frames. Above it are comments, and above those the spelling choices that the tool's profile (the named rule set it selects for its kind of gram) treats as meaningful. This RFC defines the levels, how equivalence is checked across languages, and what a conformant implementation declares.
 
@@ -29,7 +29,7 @@ Three costs follow from there being one implementation.
 
 - **A planned consumer needs it outside Rust.** `relate-gram` (a library and command that load gram into the Relate graph database and export a database back to gram) uses the frame in Rust. Its plan for other languages, RFC-005 in that repository (in review), lists a shared reader of gram as the open dependency of its Python and TypeScript packages, and asks how those languages reach the frame. Without one, each package ports the lowering itself; that RFC cites about 950 lines of Rust for a prototype of the typed lowering alone, before any policy.
 - **Independent re-implementation has nothing to be checked against.** The merging and diagnostic rules are not visible in the syntax tree, so a tool that writes its own reading has no way to learn that it disagrees with the Rust version on a repeated key or an unresolved reference.
-- **A conformance corpus already exists and has one consumer.** `conformance/` holds 95 cases, each an input document, the expected frame, the expected diagnostics and, for the provenance cases, the expected provenance. It is written in gram so that any language's test code can read it, and its runner in Rust is the only consumer. The corpus is the existing check for a second implementation.
+- **A conformance corpus already exists and has one consumer.** `conformance/` holds 95 cases, each an input document, the expected frame, the expected diagnostics and, for the provenance cases, the expected provenance. It is written in gram so that any language's test code can read it, and its runner in Rust is the only consumer. The corpus is the existing check for a second implementation. A Python port written from the specification passed all of it, yet still differed from the Rust implementation on about 18% of random documents that contain errors (5.6), so the corpus is a strong check on valid documents and a weak one on how errors combine.
 
 The corpus covers the table, the diagnostics and, since the provenance cases were added, the syntax-level facts a text-editing tool needs. It does not cover the command-line output, the order of diagnostics beyond their spans, or any performance or memory expectation.
 
@@ -41,7 +41,7 @@ The corpus covers the table, the diagnostics and, since the provenance cases wer
 4. **A first batch of Rust, Python and TypeScript, then Go and Swift.** The set follows the languages that `tree-sitter-gram` has bindings for and that the sibling library `gram-value` (the shared property-value model) already has directories for, so a consumer that has the syntax and the values can add the frame. Python and TypeScript are first because they are the two languages `relate-gram` plans next. The first batch meets level 1 of 5.2; levels 2 and 3 follow the RFCs that settle them (4, 7.13, 7.14).
 5. **A stated level of conformance for each release.** Each release of an implementation names the corpus version it was checked against, the fidelity level it meets, and which layers (frame, diagnostics, provenance) pass in full.
 6. **One place where the rules are defined.** A rule changes once, in the specification and corpus, and every implementation follows; a language's tests never become the definition.
-7. **A written comparison of the two strategies for at least one language,** covering the measures of 7.8, as the basis for the decision.
+7. **A written comparison of the two strategies for at least one language,** covering the measures of 7.8, as the basis for the decision. Python is done (5.6); the other first-batch language is not.
 
 ## 4. Non-Goals
 
@@ -101,7 +101,7 @@ Two strategies are on the table, and a third combines them.
 
 **Shared core first, native ports where they pay.** The shared core serves the first batch quickly and gives every language a reference to compare against. A language whose users cannot take the binary, or whose ecosystem expects a native package, gets a port later and proves it against the corpus.
 
-The strategy can differ by language. A language that runs in a browser or an editor may weigh installation and size differently from one used in a server or on a laptop.
+The strategy can differ by language. A language that runs in a browser or an editor may weigh installation and size differently from one used in a server or on a laptop. For Python the prototype favors the shared core first (5.6).
 
 ### 5.5 Cross-cutting concerns
 
@@ -110,7 +110,18 @@ These hold under every strategy.
 - **Every implementation reads the same corpus files.** The corpus is the specification's tests, and it lives in this repository today; how other implementations obtain it is 7.2.
 - **Compatible versions.** An implementation states which version of the corpus and of the grammar it was checked against. A grammar bump changes what parses; a corpus change changes what is expected.
 - **Order of delivery.** Rust is the reference and is already done. Python and TypeScript follow as a first batch; Go and Swift follow once the first batch shows what the approach costs.
-- **A prototype before a decision.** A time-boxed investigation of one language, for example Python, answers the questions in 7.1 and 7.3 before any strategy is committed.
+- **A prototype before a decision.** A time-boxed investigation of one language answers the questions in 7.1 and 7.3 before any strategy is committed. SPIKE-003 did this for Python; TypeScript has not been tried.
+
+### 5.6 What the Python prototype showed
+
+SPIKE-003 built both strategies for Python and ran them against the corpus, against random documents, and on size, speed and failure behavior. The thresholds were written down before the first run (7.8).
+
+- **Both strategies pass the whole corpus.** A native port written from the three behavior-defining ADRs and the grammar, without reading the Rust lowering, passed all 95 runnable cases in 527 lines. A shared core, a thin binding over the Rust library, is 65 lines, a 485 KB wheel, and about 2.3 times faster at 50 KB (21 ms against 47 ms).
+- **They agree on every valid document.** Over 1,370 random documents that the Rust library accepts without error, the port's frame matched row for row in every case. Level 1 for valid documents is within reach of a port in one working session.
+- **They disagree on documents with errors.** The corpus fixes what each error does alone, not the partial frame and the list of diagnostics when several interact. The port differed on 35% of random documents at first, and on 18% of those with errors after a round of fixes that used the Rust library as a reference; the rest is a long tail. Seven rules are in neither the ADRs nor the corpus, such as which references still resolve inside a row dropped for another reason, and the order in which drops happen; the port reproduces six of them. They are a first list of cases for the corpus (7.9).
+- **A shared core inherits the library's faults.** A document with tens of thousands of nested brackets overflows the Rust library's stack, which kills the process that called it; a Python port raises a catchable error instead, though at a lower depth. The fault is in the library, not the binding, and is independent of the strategy.
+
+For Python this supports the combined strategy of 5.4: the shared core first, because it has no behavior to keep in step, and a native port later where a language needs one, proved against a larger corpus. A port that does not reproduce the partial frame under errors may declare the conformance of ADR-003 2.3 for those documents (7.16). Nothing here settles TypeScript, where a native addon and a portable binary form are different costs (7.7).
 
 ## 6. Alternatives Considered
 
@@ -125,11 +136,11 @@ These hold under every strategy.
 
 ## 7. Open Questions
 
-7.1. **What does a shared core cost in each language?** The size of the artifact, the installation steps per platform, the time to lower a typical document across the boundary, and the quality of errors and debugging all matter, and each differs per language.
+7.1. **What does a shared core cost in each language?** The size of the artifact, the installation steps per platform, the time to lower a typical document across the boundary, and the quality of errors and debugging all matter, and each differs per language. For Python on one platform: a 485 KB wheel, 15% to 32% of lowering time spent building Python values, and a library fault that kills the process (5.6). Other platforms, the wheel count per Python version, and every other language are open.
 
-7.2. **How does the corpus reach other implementations?** The choices are a copy kept in each implementation or a pinned fetch of this repository's corpus. Each affects how a rule change reaches every language.
+7.2. **How does the corpus reach other implementations?** The choices are a copy kept in each implementation or a pinned fetch of this repository's corpus. Each affects how a rule change reaches every language. The prototype found two frictions: a runner needs a list of skipped cases, which for the Rust runner lives outside the corpus, and the expected tables are written in gram, so a runner has to lower them correctly before it can judge anything.
 
-7.3. **How much work is a native port?** The size of the lowering in Rust is known; how much carries over to another language, and how many cases fail on the first pass, is not, and a prototype would show it.
+7.3. **How much work is a native port?** For Python, 527 lines, and 42 of 95 cases on the first pass, almost all fixed by one grammar detail; the rest of the corpus took a few more fixes. Finishing the partial frame under errors was not reached in the time-box. How this carries to TypeScript, Go and Swift is open.
 
 7.4. **Where does each implementation live and who owns it?** This repository, a repository per language, or the language's own organisation. The answer shapes 7.2 and 7.5.
 
@@ -139,9 +150,9 @@ These hold under every strategy.
 
 7.7. **Does TypeScript mean Node only, or also the browser?** The answer changes what a shared core must be able to ship: a native addon runs on Node, and a browser needs a portable binary form.
 
-7.8. **How does a prototype decide?** The measures (installation steps, size, lowering time, lines of code, cases passing) and the thresholds that favour one strategy over the other need to be stated before the investigation starts, so its result is a decision and not a description.
+7.8. **How does a prototype decide?** The measures (installation steps, size, lowering time, lines of code, cases passing) and the thresholds that favour one strategy over the other need to be stated before the investigation starts, so its result is a decision and not a description. SPIKE-003 did so, and both strategies met their thresholds; the thresholds did not cover errors, which is where they differ. The next prototype should add the share of random documents, with and without errors, on which a candidate differs from the reference.
 
-7.9. **How are corpus gaps found and enforced?** Codes and features are covered by the corpus lint. Syntax-tree node kinds, and shapes such as a chain with an anonymous shared node, need a way to be computed over the corpus and a threshold below which a release is blocked.
+7.9. **How are corpus gaps found and enforced?** Codes and features are covered by the corpus lint. Syntax-tree node kinds, and shapes such as a chain with an anonymous shared node, need a way to be computed over the corpus and a threshold below which a release is blocked. Compositions of errors are a further gap: the disagreements found by SPIKE-003 (5.6) are cases to add, and a differential run over random documents is a way to find more.
 
 7.10. **Where does the document printer live, and what does it report for a table no document could produce?** A table can be well formed and still unprintable, for example when an anonymous row has several parents that are not the shared node of a chain; the table invariants do not forbid it. Whether the printer belongs to the library or to each implementation, and whether the invariants should name this case, are open.
 
@@ -157,6 +168,8 @@ The next three questions are settled by RFC-002 or by the later RFCs named in th
 
 7.15. **Does level 1 wait for RFC-002?** The level's definition includes documentation comments only once RFC-002, now in review, is accepted; until then they sit between levels 1 and 2.
 
+
+7.16. **Must a conformant implementation reproduce the partial frame for a document with errors?** ADR-003 2.3 requires it of a full implementation and only the first expected error of a direct-to-frame parser. A native port in Python is a full implementation by that rule, yet matching the Rust library on how errors combine needs corpus cases that do not exist (7.9). Either the corpus grows until a port can meet the full rule, or a port declares the lighter level for documents with errors and the full level for valid ones.
 
 ## 8. ADRs
 
