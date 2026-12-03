@@ -2,6 +2,14 @@
 
 All notable changes to `gram-frame` are documented here.
 
+## [Unreleased]
+
+### Added
+- **Provenance coverage test (`tests/provenance_coverage.rs`):** parses the conformance inputs and a set of extra shapes with `tree-sitter-gram`, and fails when a token a text-editing tool needs to locate (identifier, label and separator, property key, separator and value, array element, tag, arrow, header record, doc comment, multi-line string) is missing from `Provenance`. Known gap: the arrow token of a relationship that restates an earlier one is not recorded.
+
+### Fixed
+- **`RowProvenance.doc_comment` on the frame row:** a doc comment immediately before the header record is now recorded on row 0. It was dropped before.
+
 ## [0.1.6] - 2026-12-03
 
 ### Added

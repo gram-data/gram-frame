@@ -352,6 +352,8 @@ impl<'s> Doc<'s> {
         let doc = Subject { raw_props, ..Subject::anonymous(Some(props)) };
         let d = self.new_def(doc, 0..self.src.len(), RANK_CONTAINER, None, Spelling::Frame);
         debug_assert_eq!(d, 0);
+        // A doc comment immediately before the header record belongs to the frame row.
+        self.defs[d].prov.doc_comment = header.and_then(doc_before);
 
         let mut c = root.walk();
         for child in root.named_children(&mut c) {
