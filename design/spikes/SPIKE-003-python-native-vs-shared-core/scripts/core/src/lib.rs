@@ -63,8 +63,16 @@ fn lower<'py>(py: Python<'py>, text: &str) -> PyResult<(Bound<'py, PyList>, Boun
     Ok((rows, diags))
 }
 
+/// Lowering alone, no Python objects built: `(row count, diagnostic count)`. For SPIKE-003 measure M5 only.
+#[pyfunction]
+fn lower_counts(text: &str) -> (usize, usize) {
+    let out = gram_frame::lower(text);
+    (out.frame.rows().len(), out.diagnostics.len())
+}
+
 #[pymodule]
 fn gram_frame_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(lower, m)?)?;
+    m.add_function(wrap_pyfunction!(lower_counts, m)?)?;
     Ok(())
 }
