@@ -56,3 +56,4 @@ since a spike's findings are usually paraphrased/summarized into the RFC rather 
 |---|---|---|---|
 | [SPIKE-001](SPIKE-001-relate-gram-profile/SPIKE.md) | Relate-Gram Strict-Subset Policy over gram-frame | done | RFC-001 |
 | [SPIKE-002](SPIKE-002-document-printer-round-trip/SPIKE.md) | Document Printer Round Trip | done | RFC-003 |
+| [SPIKE-003](SPIKE-003-python-native-vs-shared-core/SPIKE.md) | Python Frame, Native Port vs Shared Rust Core | done | RFC-003 |

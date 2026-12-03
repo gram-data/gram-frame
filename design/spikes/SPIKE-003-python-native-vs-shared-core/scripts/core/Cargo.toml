@@ -1,0 +1,16 @@
+[package]
+name = "gram_frame_py"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+name = "gram_frame_py"
+crate-type = ["cdylib"]
+
+[dependencies]
+gram-frame = { path = "../../../../.." }
+gram-value = "0.2.0"
+pyo3 = { version = "0.25", features = ["extension-module"] }
