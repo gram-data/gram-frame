@@ -2,7 +2,7 @@
 
 All notable changes to `gram-frame` are documented here.
 
-## [Unreleased]
+## [0.1.5] - 2026-12-03
 
 ### Added
 - **`ItemProvenance.tag_span` (`ADR-004`, issue #7):** the byte span of the tag name of a tagged string that is an element of an array value (also inside a map entry's array), as `PropProvenance.tag_span` and `EntryProvenance.tag_span` give it for a value. It excludes a comment after the tag and the space before a fence tag. Adds a public field on `ItemProvenance`; `table --provenance --format json` shows it as `tag_span` on each `array_items` element.
