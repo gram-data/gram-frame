@@ -1,0 +1,12 @@
+[package]
+name = "spike-002-printer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+gram-frame = { path = "../../../.." }
+gram-value = "0.2.0"
+
+# Not part of the gram-frame workspace: a disposable spike.
+[workspace]
