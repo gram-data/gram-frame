@@ -226,7 +226,11 @@ fn value_parts(n: Node<'_>) -> (Option<Range<usize>>, Vec<ItemProvenance>) {
             None,
             named_children(n)
                 .into_iter()
-                .map(|e| ItemProvenance { span: e.byte_range(), node_kind: e.kind().to_string() })
+                .map(|e| ItemProvenance {
+                    span: e.byte_range(),
+                    node_kind: e.kind().to_string(),
+                    tag_span: (e.kind() == "tagged_string").then(|| e.child_by_field_name("tag").map(|t| t.byte_range())).flatten(),
+                })
                 .collect(),
         ),
         _ => (None, Vec::new()),

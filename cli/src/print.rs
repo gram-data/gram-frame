@@ -195,7 +195,7 @@ pub fn json_rows(low: &Lowering, with_graph: bool, provenance: bool) -> Result<V
                             v["array_items"] = json!(q
                                 .array_items
                                 .iter()
-                                .map(|it| json!({"span": [it.span.start, it.span.end], "node_kind": it.node_kind}))
+                                .map(item_json)
                                 .collect::<Vec<_>>());
                         }
                         if !q.map_entries.is_empty() {
@@ -216,7 +216,7 @@ pub fn json_rows(low: &Lowering, with_graph: bool, provenance: bool) -> Result<V
                                         m["array_items"] = json!(e
                                             .array_items
                                             .iter()
-                                            .map(|it| json!({"span": [it.span.start, it.span.end], "node_kind": it.node_kind}))
+                                            .map(item_json)
                                             .collect::<Vec<_>>());
                                     }
                                     m
@@ -234,4 +234,13 @@ pub fn json_rows(low: &Lowering, with_graph: bool, provenance: bool) -> Result<V
         rows.push(r);
     }
     Ok(rows)
+}
+
+/// An array element's provenance as JSON: its span and node kind, and its tag span when it is a tagged string.
+fn item_json(it: &gram_frame::ItemProvenance) -> serde_json::Value {
+    let mut v = json!({"span": [it.span.start, it.span.end], "node_kind": it.node_kind});
+    if let Some(t) = &it.tag_span {
+        v["tag_span"] = json!([t.start, t.end]);
+    }
+    v
 }

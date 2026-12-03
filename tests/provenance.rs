@@ -316,6 +316,35 @@ fn tag_span_covers_the_tag_name() {
 }
 
 #[test]
+fn array_item_tag_span_covers_only_the_tag_name() {
+    let cases = [
+        "(n {xs: [md`x`]})",
+        "(n {xs: [md// c\n`x`]})",
+        "(n {xs: [```md// c\nx\n```]})",
+        "(n {xs: [``` md\nx\n```]})",
+    ];
+    for src in cases {
+        let out = lower(src);
+        let props = out.provenance.props_of(1);
+        let item = &props.iter().find(|p| p.key == "xs").unwrap().array_items[0];
+        assert_eq!(item.node_kind, "tagged_string", "{src:?}");
+        assert_eq!(text(src, item.tag_span.as_ref().expect(src)), "md", "{src:?}");
+    }
+    for src in ["(n {xs: [\"x\", 1]})", "(n {xs: [```\nx\n```]})"] {
+        let out = lower(src);
+        let props = out.provenance.props_of(1);
+        let xs = props.iter().find(|p| p.key == "xs").unwrap();
+        assert!(xs.array_items.iter().all(|i| i.tag_span.is_none()), "{src:?}");
+    }
+    // The same holds for an array that is a map entry's value.
+    let src = "(n {m: {k: [md`x`]}})";
+    let out = lower(src);
+    let props = out.provenance.props_of(1);
+    let item = &props.iter().find(|p| p.key == "m").unwrap().map_entries[0].array_items[0];
+    assert_eq!(text(src, item.tag_span.as_ref().unwrap()), "md");
+}
+
+#[test]
 fn arrow_brackets_cover_the_relationship_subject() {
     let src = "(a)-[r:R]->(b)\n(c)-->(d)\n(e)=[:S]=>(f)";
     let out = lower(src);

@@ -45,7 +45,7 @@ A second provenance table has one record per property, keyed by `(row, key)`:
 | `sep`, `sep_span` | `:` or `::`, byte range | The separator between key and value and its byte range (empty span for `@k(v)` annotations). |
 | `value_node_kind` | string | The syntax-tree node kind the value was lowered from (for example `octal`). |
 | `tag_span` | byte range or null | For `tagged_string` values, the byte range of the tag name. |
-| `array_items` | list of `{span, node_kind}` | For `array` values, the byte range and syntax-tree node kind of each scalar element in order (empty for non-arrays). |
+| `array_items` | list of `{span, node_kind, tag_span}` | For `array` values, the byte range and syntax-tree node kind of each scalar element in order (empty for non-arrays). `tag_span` is the byte range of the tag name when the element is a tagged string, as for a property value. |
 | `map_entries` | list of `{key, key_span, value_span, value_node_kind, tag_span, array_items}` | For `map` values, one entry per map entry in order (empty for non-maps). An entry's value is a scalar or an array of scalars, since gram maps do not nest in maps, so an entry carries the same value facts as a property: its `tag_span` and `array_items` are filled the same way. |
 
 The property values, the elements of array values and the entries of map values are recorded, which locates every scalar in a record, including every multi-line string. A map entry that is an array records its scalar elements in the entry's `array_items`.
