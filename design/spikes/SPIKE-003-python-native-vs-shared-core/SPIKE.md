@@ -1,7 +1,7 @@
 ---
 id: SPIKE-003
 title: Python Frame, Native Port vs Shared Rust Core
-status: planned
+status: in-progress
 rfcs: [RFC-003]
 created: 2026-12-03
 ---
@@ -57,7 +57,12 @@ Three days: one for the corpus runner and the shared-core binding, one and a hal
 
 ## 4. Notes
 
-_(kept dated during the work; empty until the spike starts)_
+2026-12-03, in the order the work went:
+
+- **Set-up.** `tree-sitter-gram` 0.7.1 and `gram-value` 0.2.0 both install from PyPI on Python 3.13, so no stand-in for values is needed. The Python binding is 0.7.1 and the Rust crate pins 0.7.0 (`conformance/GRAMMAR_VERSION`); the two were not compared on the corpus beyond what the runner shows. Python `gram-value` has constructors and equality but no parser from syntax tree to value, so the port has to write that lowering (it is not in ADR-001 to ADR-003 either; see M3 below).
+- **Runner (`scripts/runner.py`).** Reads the corpus as ADR-005 describes, with the expected files lowered by the producer under test, as the Rust runner does. It needed one thing the corpus format does not state: the skip list. ADR-005 2.5 says each package keeps a `skips.gram`; the Rust one is `tests/skips.gram`, outside `conformance/`, so a second implementation has to be told where to look or keep its own. It currently reads the Rust file.
+- **Shared core (`scripts/core/`, PyO3 0.25 + maturin).** About 80 lines of Rust, no semantics; it builds `gram_value` objects on the Python side so the comparison uses Python `gram_value.equals`. First build 30 s. Corpus result: 95 pass, 1 skipped (`frame-doc`, RFC-002), 0 fail.
+- **Native port (`scripts/native/gramframe.py`).** Written from ADR-001 to ADR-003, the grammar's `node-types.json` and `gram_value`'s Python constructors. Not read: `src/lower.rs`, `src/value.rs`. Any time the port needs to look at them is logged below as an M3 event.
 
 ## 5. Findings
 
