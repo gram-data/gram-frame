@@ -573,6 +573,21 @@ fn validate_accepts_a_well_formed_table() {
 }
 
 #[test]
+fn validate_accepts_an_anonymous_row_with_several_parents() {
+    // The shared node of `(:A)-[:R]->(:B)<-[:S]-(:C)`: row 5 is a member of both relationships.
+    let f = Frame::from_rows(vec![
+        frame_row(),
+        row(None, &[2, 4]),
+        row(None, &[3, 5]),
+        row(None, &[]),
+        row(None, &[6, 5]),
+        row(None, &[]),
+        row(None, &[]),
+    ]);
+    assert_eq!(f.validate(), vec![]);
+}
+
+#[test]
 fn validate_reports_each_invariant() {
     let dup = Frame::from_rows(vec![frame_row(), row(Some("a"), &[]), row(Some("a"), &[])]);
     assert_eq!(dup.validate(), vec![Violation::DuplicateId { id: "a".into() }]);

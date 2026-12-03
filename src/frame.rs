@@ -87,6 +87,10 @@ impl Frame {
     }
 
     /// Check the invariants of ADR-001 2.4 and return every violation; an empty list means well-formed.
+    ///
+    /// A row may be a member of several rows, anonymous or not, and that is not a violation: the anonymous node
+    /// in the middle of `(:A)-[:R]->(:B)<-[:S]-(:C)` is listed by both relationships. Such a row can be written
+    /// as text only once, as the shared node of a chain (ADR-001 2.4).
     pub fn validate(&self) -> Vec<Violation> {
         let mut out = Vec::new();
         let n = self.rows.len();
