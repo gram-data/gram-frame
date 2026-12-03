@@ -12,9 +12,9 @@ adrs: []
 
 [gram](https://github.com/gram-data/tree-sitter-gram) is a text notation for graph-shaped data, and tools that read it are written in many languages. The `tree-sitter-gram` grammar ships bindings for C, Go, Node, Python, Rust and Swift, and TypeScript programs use the Node binding. What those bindings return is a syntax tree. A tool that wants to know what a document means has to do more: resolve identifiers into elements, merge repeated mentions of one element, lower property values, and report problems such as a repeated key or an unresolved reference. `gram-frame` does this work and produces the **frame**, a flat table with one row per element, plus diagnostics and **provenance** (where each element was written, and how). Today it exists only as a Rust library and command.
 
-A reader of gram in Python, TypeScript, Go or Swift therefore either re-implements the semantics, with a real chance of disagreeing with the Rust version, or does not use them. The frame can be offered in those languages in two ways: native ports checked by a shared conformance corpus, or one shared core exposed to each language. A prototype in one language would decide between them. The first batch is Rust, Python and TypeScript; Go and Swift follow.
+A reader of gram in Python, TypeScript, Go or Swift therefore either re-implements the semantics, with a real chance of disagreeing with the Rust version, or does without them. The frame can be offered in those languages in two ways: native ports checked by a shared conformance corpus, or one shared core exposed to each language. A prototype in one language would decide between them. The first batch is Rust, Python and TypeScript; Go and Swift follow.
 
-The aim is that gram written in one language reads in another with no loss of fidelity or intent. That has levels. The lowest is that the two readers produce equivalent frames. Above it are comments, and above those the spelling choices that an active profile treats as meaningful. This RFC defines the levels, how equivalence is checked across languages, and what a conformant implementation declares.
+The aim is that gram written in one language reads in another with no loss of fidelity or intent. That has levels. The lowest is that the two readers produce equivalent frames. Above it are comments, and above those the spelling choices that the tool's profile (the named rule set it selects for its kind of gram) treats as meaningful. This RFC defines the levels, how equivalence is checked across languages, and what a conformant implementation declares.
 
 ## 2. Problem / Motivation
 
@@ -38,7 +38,7 @@ The corpus covers the table, the diagnostics and, since the provenance cases wer
 1. **The same answer in every supported language.** For every case in the corpus, an implementation in a supported language produces the expected frame and diagnostics, and its provenance where it declares that capability.
 2. **Complete fidelity as the destination, reached in levels.** Gram written in one language reads in another with no loss of fidelity or intent. Level 1 is equivalent frames, level 2 adds comments, and level 3 adds the spelling facts the active profile treats as meaningful (5.2). Each implementation declares the highest level it meets.
 3. **Equivalence that is checked three ways.** A corpus with measurable coverage, a round trip within each language, and a chain of conversions across languages that returns to the source language (5.3).
-4. **A first batch of Rust, Python and TypeScript, then Go and Swift.** The set follows the languages that `tree-sitter-gram` has bindings for and that the sibling library `gram-value` (the shared property-value model) already has directories for, so a consumer that has the syntax and the values can add the frame. Python and TypeScript are first because they are the two languages `relate-gram` plans next.
+4. **A first batch of Rust, Python and TypeScript, then Go and Swift.** The set follows the languages that `tree-sitter-gram` has bindings for and that the sibling library `gram-value` (the shared property-value model) already has directories for, so a consumer that has the syntax and the values can add the frame. Python and TypeScript are first because they are the two languages `relate-gram` plans next. The first batch meets level 1 of 5.2; levels 2 and 3 follow the RFCs that settle them (4, 7.11, 7.12).
 5. **A stated level of conformance for each release.** Each release of an implementation names the corpus version it was checked against, the fidelity level it meets, and which layers (frame, diagnostics, provenance) pass in full.
 6. **One place where the rules are defined.** A rule changes once, in the specification and corpus, and every implementation follows; a language's tests never become the definition.
 7. **A written comparison of the two strategies for at least one language,** covering the measures of 7.8, as the basis for the decision.
@@ -63,14 +63,15 @@ An implementation offers three layers of surface, and not every language has to 
 1. **The frame:** the table, with row handles (the position of a row in the table), labels, properties and members, as lowered from a document. RFC-001 defines the model.
 2. **Diagnostics:** the codes, severities and spans, with a help text that says how to fix each problem.
 3. **Provenance:** the syntax-level facts, which only text-editing tools need.
+4. **Printing:** writing gram text from a frame. The round trip and the cross-language chain of 5.3 require it. An implementation that does not print is conformant to the layers it declares but cannot take part in those two checks. Rust's printer today (`table --format gram`) writes the notation of the conformance corpus, not a document: it names every row, giving an anonymous row a placeholder such as `anon-1`, and it refuses a frame that already has an identifier starting `anon-`. Reading its output back therefore gives named rows where the original had none, so the round trip does not yet hold for that printer. For `(:A)-[:R]->(:B)` the table has three rows without identifiers, and the printed form reads back as three rows with `anon-1`, `anon-2` and `anon-3`.
 
-Each is checked by its own part of the corpus, whose format ADR-005 defines. An implementation is conformant to the layers it declares, and a producer that records no provenance ignores those files; the corpus already treats provenance as a capability, not a feature of every producer.
+The first three are checked by their own parts of the corpus, whose format ADR-005 defines. An implementation is conformant to the layers it declares, and a producer that records no provenance ignores those files; the corpus already treats provenance as a capability, not a feature of every producer.
 
 ### 5.2 Fidelity levels
 
 Each level is a stricter notion of "the same". A level is defined by what a printer that writes gram from a frame must preserve, because that is where a lower level stops being enough.
 
-1. **Level 1, pattern equivalence.** The two frames are isomorphic up to handle numbering, which is needed because anonymous rows have no identity of their own, and the diagnostics agree on code, severity and span. Provenance is outside the comparison: it records spelling and byte spans, which change when text is printed again. The comparison covers documents without errors, since a dropped element is absent from the frame. RFC-002 turns documentation comments (`/** ... */`) into annotation rows, so once it is accepted they belong to this level.
+1. **Level 1, pattern equivalence.** The two frames are isomorphic up to handle numbering, which is needed because anonymous rows have no identity of their own, and the diagnostics agree on code, severity and span. Provenance is outside the comparison: it records spelling and byte spans, which change when text is printed again. Frame equivalence and the round trip apply to documents without errors, since a dropped element is absent from the frame; the diagnostics for a document with errors are compared case by case in the corpus. RFC-002 turns documentation comments (`/** ... */`) into annotation rows, so once it is accepted they belong to this level.
 2. **Level 2, comments.** Plain comments (`//`) and the layout around them survive a round trip, and each comment keeps its attachment: the element it belongs to, whether it leads or trails, or whether it stands alone. Today the frame records only documentation comments, so this level needs facts that no layer records yet.
 3. **Level 3, profile-guided fidelity.** A profile (a named set of rules layered on the frame, such as the built-in `property-graph` profile, which today produces diagnostics) also declares which spelling facts carry meaning for its users: for example whether `::` and `:` differ, or the family of an arrow. Those facts survive as well, and the equivalence relation is parameterised by the active profile.
 
@@ -80,7 +81,7 @@ The levels matter when a tool regenerates text from a frame, as when Python writ
 
 Three checks apply at every level and cover different risks.
 
-- **A corpus with measurable coverage.** The corpus is thorough when every diagnostic code, every syntax feature named in its vocabulary and every syntax-tree node kind the grammar produces appears in some case. The corpus only pins down behavior that someone wrote a case for, so it is the first check and not the last.
+- **A corpus with measurable coverage.** The corpus lint already requires every diagnostic code and every syntax feature named in the corpus vocabulary to appear in at least one case (ADR-005). The gap is the grammar's syntax-tree node kinds, which no check requires a case to exercise. The corpus only pins down behavior that someone wrote a case for, so it is the first check and not the last.
 - **A round trip within each language.** Writing a frame as gram and reading it back gives an equivalent frame at the declared level. Generated frames extend this past the written cases: print a random frame, read it back, compare. This tests the printer and the parser together on shapes that no case anticipated.
 - **A chain across languages.** A document passes through several languages, for example Python to Node to Go and back to Python, and the final frame is equivalent to the first. Equivalence is transitive, so a chain adds nothing over pairwise round trips if every hop is truly equivalent; its value is catching the hops that are not, such as a printer whose output another language's reader interprets differently. It needs every implementation runnable in one place, so it fits a periodic job better than each implementation's own tests.
 
@@ -111,6 +112,7 @@ These hold under every strategy.
 
 - **Call the command-line tool and read its JSON.** `gram-frame table --format json --provenance` already emits the frame, diagnostics and provenance as versioned JSON, so any language can use it today and the output is conformant by construction. Rejected for library use: it needs the tool installed and a process spawned per document, serialises the whole table on every call, and gives an editor no in-memory access. It stays available as a stopgap while a strategy is chosen.
 - **Stop at pattern equivalence.** Level 1 is the cheapest to verify and is enough for tools that only read graphs. Rejected as the destination: a document's comments and profile-significant spellings are part of what its author wrote, and a tool that rewrites a file would lose them.
+- **Carry the source text with the frame.** Gives fidelity for free whenever text moves between tools, since nothing is re-printed. Rejected as the only route: it does not help a tool that constructs gram from a frame, and it ties the frame to one particular text.
 - **A separate RFC for fidelity levels.** The levels define what "conformant" means for every implementation, so they sit with the conformance goals here. The attachment rules and the profile declarations, which are large design problems, move to their own RFCs.
 - **Leave other languages to build their own from the syntax tree.** Rejected: each would re-derive the merging and diagnostic rules, and nothing would show whether they agree with the Rust implementation.
 - **Specify the semantics in prose only and let each language implement it.** Rejected: the rules are behavioral and are already encoded in the corpus; a prose-only specification would not be checkable and would duplicate what the corpus says.
@@ -135,15 +137,19 @@ These hold under every strategy.
 
 7.8. **How does a prototype decide?** The measures (installation steps, size, lowering time, lines of code, cases passing) and the thresholds that favour one strategy over the other need to be stated before the investigation starts, so its result is a decision and not a description.
 
-7.9. **How is "thorough coverage" measured and enforced?** The measures named in 5.3 need a way to be computed over the corpus and a threshold below which a release is blocked.
+7.9. **How is node-kind coverage measured and enforced?** Codes and features are covered by the corpus lint; node kinds need a way to be computed over the corpus and a threshold below which a release is blocked.
 
-7.10. **What are the attachment rules for plain comments?** Leading, trailing and standalone comments need a rule that a case can check. The question is the plain-comment counterpart of the one RFC-002 settles for documentation comments.
+7.10. **Which frames must print, and what happens to the rest?** A document printer would write an anonymous element as anonymous, which the corpus notation cannot. The question is whether to add such a printer, or to define equivalence so that placeholder names such as `anon-1` are ignored, and what a printer does with a frame it cannot print.
 
-7.11. **How does a profile declare which spellings are meaningful?** Profiles produce diagnostics today. Whether a declaration is a list of provenance facts, a predicate, or something else determines how level 3 is checked.
+The next three questions are settled by the later RFCs named in the Non-Goals. They are listed because levels 2 and 3 depend on them, not because they block this RFC.
 
-7.12. **Is level 1 final until RFC-002 is accepted?** The level's definition includes documentation comments only after RFC-002 settles; until then they sit between levels 1 and 2.
+7.11. **What are the attachment rules for plain comments?** Leading, trailing and standalone comments need a rule that a case can check. The question is the plain-comment counterpart of the one RFC-002 settles for documentation comments.
 
-7.13. **Where does the cross-language chain run?** It needs every implementation in one environment, and that interacts with where each implementation lives (7.4) and how releases are coordinated (7.5).
+7.12. **How does a profile declare which spellings are meaningful?** Profiles produce diagnostics today. Whether a declaration is a list of provenance facts, a predicate, or something else determines how level 3 is checked.
+
+7.13. **Does level 1 wait for RFC-002?** The level's definition includes documentation comments only once RFC-002, now in review, is accepted; until then they sit between levels 1 and 2.
+
+7.14. **Where does the cross-language chain run?** It needs every implementation in one environment, and that interacts with where each implementation lives (7.4) and how releases are coordinated (7.5).
 
 ## 8. ADRs
 
