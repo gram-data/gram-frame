@@ -1,0 +1,4 @@
+(p1:Row {row: 0, span: 0..50, spelling: frame})
+(p2:Row {row: 1, span: 29..49, spelling: node, id_span: 30..31, mentions: [29..49]})
+(p3:Prop {row: 1, key: "s", key_span: 33..34, sep: single, sep_span: 34..35, value_span: 36..47, value_node_kind: string_literal})
+(p4:Strings {spans: [13..26, 36..47]})

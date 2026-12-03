@@ -1,0 +1,8 @@
+(a)
+(b)
+(c)
+[r:R {w: 1} | a, b]
+[s:S | c, a]
+[anon-6 | a, c]
+[anon-7 | b, c]
+[anon-8 | b, c]

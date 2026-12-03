@@ -1,0 +1,1 @@
+(case:Case {name: "Spans of a node's identifier, labels, separators and properties", features: [double-colon-label]})

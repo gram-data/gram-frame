@@ -38,7 +38,7 @@ Skills live in `.agents/skills/` and are symlinked from `.claude/skills/`.
 
 ## Build and test
 
-`cargo test` builds the library and the `gram-frame` command (`cli/`, ADR-006) and runs their tests; `cargo run -p gram-frame-cli -- check <paths>` and `-- table --format gram <paths>` exercise the frame on any file; `cargo clippy --workspace --all-targets` should stay clean. Validate any `.gram` files with the `gram` CLI from `tree-sitter-gram` (`gram lint --strict <paths>`). For the corpus: `gram lint --strict conformance/vocabulary.gram $(find conformance -name frame.gram -o -name diagnostics.gram -o -name case.gram)`; `input.gram` files may be invalid gram on purpose.
+`cargo test` builds the library and the `gram-frame` command (`cli/`, ADR-006) and runs their tests; `cargo run -p gram-frame-cli -- check <paths>` and `-- table --format gram <paths>` exercise the frame on any file; `cargo clippy --workspace --all-targets` should stay clean. Validate any `.gram` files with the `gram` CLI from `tree-sitter-gram` (`gram lint --strict <paths>`). For the corpus: `gram lint --strict conformance/vocabulary.gram $(find conformance -name frame.gram -o -name diagnostics.gram -o -name case.gram -o -name provenance.gram)`; `input.gram` files may be invalid gram on purpose.
 
 When you add or change a corpus case, run `gram-frame check` on its `input.gram` and read the diagnostics it prints: improve any `help` that reads poorly or does not say how to fix the problem. The corpus compares codes and spans, not help (ADR-003 2.1), so only this habit keeps the help useful; the runner fails only a diagnostic with no help.
 

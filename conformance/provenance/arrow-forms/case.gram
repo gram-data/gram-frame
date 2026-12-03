@@ -1,0 +1,1 @@
+(case:Case {name: "Arrow family, direction, token and bracket spans for each arrow form", features: [left-arrow, double-arrow, squiggle-arrow, bidirectional-arrow, double-colon-label]})

@@ -1,0 +1,7 @@
+(p1:Row {row: 0, span: 0..28, spelling: frame})
+(p2:Row {row: 1, span: 0..3, spelling: node, id_span: 1..2, mentions: [0..3, 12..15]})
+(p3:Row {row: 2, span: 4..7, spelling: node, id_span: 5..6, mentions: [4..7, 18..21]})
+(p4:Row {row: 3, span: 8..11, spelling: node, id_span: 9..10, mentions: [8..11, 24..27]})
+(p5:Row {row: 4, span: 12..27, spelling: path})
+(p6:Row {row: 5, span: 12..21, spelling: arrow, arrow_family: single, arrow_direction: forward, arrow_span: 15..18})
+(p7:Row {row: 6, span: 18..27, spelling: arrow, arrow_family: single, arrow_direction: forward, arrow_span: 21..24})

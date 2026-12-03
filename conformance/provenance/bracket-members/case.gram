@@ -1,0 +1,1 @@
+(case:Case {name: "A bracket pattern's identifier, labels, properties and bare members", features: [subject-pattern]})

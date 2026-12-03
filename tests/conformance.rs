@@ -5,7 +5,7 @@
 //! crate's own `lower` (so the loader shares the class rules with the producer under test); the input is
 //! given to `lower` byte for byte. An expected frame's own header record is the frame row's record.
 
-use gram_frame::{lower, Row};
+use gram_frame::{lower, ArrowFamily, Direction, EntryProvenance, ItemProvenance, LabelSep, Provenance, Row};
 use gram_value::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -16,6 +16,9 @@ const GRAMMAR_VERSION: &str = "0.7.0";
 
 /// Features this producer does not support. A Layer 2 producer supports every feature.
 const UNSUPPORTED_FEATURES: &[&str] = &[];
+
+/// Whether this producer records provenance (ADR-004), so that a case's `provenance.gram` is compared.
+const PRODUCES_PROVENANCE: bool = true;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -36,6 +39,8 @@ struct Case {
     input: String,
     frame: Vec<Row>,
     diagnostics: Vec<Diag>,
+    /// The expected provenance (`provenance.gram`, ADR-005 2.6), when the case has one.
+    provenance: Option<Vec<Row>>,
 }
 
 /// The elements of a gram file that must itself lower without diagnostics, without the frame row.
@@ -149,6 +154,161 @@ fn read_diagnostics(path: &Path, problems: &mut Vec<String>) -> Vec<Diag> {
     out
 }
 
+/// The expected provenance: one node per row (`Row`), property (`Prop`), array element (`Item`), map entry
+/// (`Entry`), and one `Strings` node, each with the fields of `render_provenance`. The nodes are checked to
+/// carry only those labels; they are compared as written.
+fn read_provenance(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
+    let rows = read_nodes(path, problems);
+    for r in &rows {
+        if !(r.labels.len() == 1 && ["Row", "Prop", "Item", "Entry", "Strings"].contains(&r.labels[0].as_str())) {
+            problems.push(format!("{}: a provenance node has one label from Row, Prop, Item, Entry, Strings, found {:?}", path.display(), r.labels));
+        }
+    }
+    rows
+}
+
+fn range(r: &std::ops::Range<usize>) -> String {
+    format!("{}..{}", r.start, r.end)
+}
+
+fn ranges(rs: &[std::ops::Range<usize>]) -> String {
+    format!("[{}]", rs.iter().map(range).collect::<Vec<_>>().join(", "))
+}
+
+fn sep(s: LabelSep) -> &'static str {
+    match s {
+        LabelSep::Single => "single",
+        LabelSep::Double => "double",
+    }
+}
+
+/// A node `(id:Label {fields})` from the fields that are present; an absent field means none.
+fn node(out: &mut String, n: &mut usize, label: &str, fields: Vec<(&str, Option<String>)>) {
+    *n += 1;
+    let body: Vec<String> = fields.into_iter().filter_map(|(k, v)| v.map(|v| format!("{k}: {v}"))).collect();
+    let _ = writeln!(out, "(p{n}:{label} {{{}}})", body.join(", "));
+}
+
+fn items(out: &mut String, n: &mut usize, row: u32, key: &str, entry: Option<&str>, items: &[ItemProvenance]) {
+    for (i, it) in items.iter().enumerate() {
+        node(
+            out,
+            n,
+            "Item",
+            vec![
+                ("row", Some(row.to_string())),
+                ("key", Some(quote(key))),
+                ("entry", entry.map(quote)),
+                ("index", Some(i.to_string())),
+                ("span", Some(range(&it.span))),
+                ("node_kind", Some(it.node_kind.clone())),
+                ("tag_span", it.tag_span.as_ref().map(range)),
+            ],
+        );
+    }
+}
+
+/// Provenance as the gram text of ADR-005 2.6: what a case's `provenance.gram` holds.
+fn render_provenance(p: &Provenance) -> String {
+    let mut out = String::new();
+    let mut n = 0;
+    for (i, r) in p.rows().iter().enumerate() {
+        let (family, direction) = match &r.arrow {
+            Some(a) => (
+                Some(match a.family {
+                    ArrowFamily::Single => "single",
+                    ArrowFamily::Double => "double",
+                    ArrowFamily::Squiggle => "squiggle",
+                }),
+                Some(match a.direction {
+                    Direction::Forward => "forward",
+                    Direction::Backward => "backward",
+                    Direction::Both => "both",
+                    Direction::Undirected => "undirected",
+                }),
+            ),
+            None => (None, None),
+        };
+        let some = |v: &[std::ops::Range<usize>]| (!v.is_empty()).then(|| ranges(v));
+        node(
+            &mut out,
+            &mut n,
+            "Row",
+            vec![
+                ("row", Some(i.to_string())),
+                ("span", Some(range(&r.span))),
+                ("spelling", Some(r.spelling.as_str().to_string())),
+                ("id_span", r.id_span.as_ref().map(range)),
+                ("arrow_family", family.map(String::from)),
+                ("arrow_direction", direction.map(String::from)),
+                ("arrow_span", r.arrow.as_ref().map(|a| range(&a.span))),
+                ("brackets", r.arrow.as_ref().and_then(|a| a.brackets.as_ref()).map(range)),
+                ("label_seps", (!r.label_seps.is_empty()).then(|| format!("[{}]", r.label_seps.iter().map(|s| sep(*s)).collect::<Vec<_>>().join(", ")))),
+                ("label_sep_spans", some(&r.label_sep_spans)),
+                ("label_spans", some(&r.label_spans)),
+                ("doc_comment", r.doc_comment.as_ref().map(range)),
+                ("record_span", r.record_span.as_ref().map(range)),
+                ("mentions", some(&r.mentions)),
+            ],
+        );
+    }
+    for pp in p.props() {
+        node(
+            &mut out,
+            &mut n,
+            "Prop",
+            vec![
+                ("row", Some(pp.row.to_string())),
+                ("key", Some(quote(&pp.key))),
+                ("key_span", Some(range(&pp.key_span))),
+                ("sep", Some(sep(pp.sep).to_string())),
+                ("sep_span", Some(range(&pp.sep_span))),
+                ("value_span", Some(range(&pp.value_span))),
+                ("value_node_kind", Some(pp.value_node_kind.clone())),
+                ("tag_span", pp.tag_span.as_ref().map(range)),
+            ],
+        );
+        items(&mut out, &mut n, pp.row, &pp.key, None, &pp.array_items);
+        for e in &pp.map_entries {
+            entry(&mut out, &mut n, pp.row, &pp.key, e);
+        }
+    }
+    if !p.string_spans().is_empty() {
+        node(&mut out, &mut n, "Strings", vec![("spans", Some(ranges(p.string_spans())))]);
+    }
+    out
+}
+
+fn entry(out: &mut String, n: &mut usize, row: u32, key: &str, e: &EntryProvenance) {
+    node(
+        out,
+        n,
+        "Entry",
+        vec![
+            ("row", Some(row.to_string())),
+            ("key", Some(quote(key))),
+            ("entry", Some(quote(&e.key))),
+            ("key_span", Some(range(&e.key_span))),
+            ("value_span", Some(range(&e.value_span))),
+            ("value_node_kind", Some(e.value_node_kind.clone())),
+            ("tag_span", e.tag_span.as_ref().map(range)),
+        ],
+    );
+    items(out, n, row, key, Some(&e.key), &e.array_items);
+}
+
+/// Authoring aid: `CASE=conformance/<topic>/<case-id> cargo test --test conformance write_provenance -- --ignored`
+/// writes the provenance this crate produces for a case's input to its `provenance.gram`. Read the result against
+/// the input before keeping it: the file is the expectation, and it only means something once a person has checked it.
+#[test]
+#[ignore]
+fn write_provenance() {
+    let dir = PathBuf::from(std::env::var("CASE").expect("set CASE to a case directory"));
+    let input = fs::read_to_string(dir.join("input.gram")).unwrap();
+    let text = render_provenance(&lower(&input).provenance);
+    fs::write(dir.join("provenance.gram"), text).unwrap();
+}
+
 fn vocabulary(problems: &mut Vec<String>) -> BTreeMap<String, BTreeSet<String>> {
     let mut v = BTreeMap::new();
     for row in read_nodes(&root().join("conformance/vocabulary.gram"), problems) {
@@ -202,8 +362,14 @@ fn load_cases(problems: &mut Vec<String>) -> Vec<Case> {
             }
             let mut files: Vec<String> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
             files.sort();
-            if files != ["case.gram", "diagnostics.gram", "frame.gram", "input.gram"] {
-                problems.push(format!("{}: expected exactly case.gram, diagnostics.gram, frame.gram and input.gram, found {files:?}", dir.display()));
+            let required = ["case.gram", "diagnostics.gram", "frame.gram", "input.gram"];
+            let has_provenance = files.iter().any(|f| f == "provenance.gram");
+            files.retain(|f| f != "provenance.gram");
+            if files != required {
+                problems.push(format!(
+                    "{}: expected case.gram, diagnostics.gram, frame.gram and input.gram, and optionally provenance.gram, found {files:?}",
+                    dir.display()
+                ));
                 continue;
             }
             if !valid_id(&dir_name) {
@@ -257,7 +423,8 @@ fn load_cases(problems: &mut Vec<String>) -> Vec<Case> {
                 }
                 used_codes.insert(d.code.clone());
             }
-            cases.push(Case { id: dir_name, dir, features: case_features, input, frame, diagnostics });
+            let provenance = has_provenance.then(|| read_provenance(&dir.join("provenance.gram"), problems));
+            cases.push(Case { id: dir_name, dir, features: case_features, input, frame, diagnostics, provenance });
         }
     }
 
@@ -308,6 +475,16 @@ fn run_case(case: &Case) -> Result<(), String> {
         return Err(format!("the frame violates its invariants: {violations:?}"));
     }
     if out.frame.rows() == case.frame.as_slice() && actual_diags == case.diagnostics {
+        if let (true, Some(expected)) = (PRODUCES_PROVENANCE, &case.provenance) {
+            let text = render_provenance(&out.provenance);
+            let actual = lower(&text);
+            let mismatch = actual.frame.rows().len() != expected.len() + 1
+                || actual.frame.rows().iter().skip(1).zip(expected).any(|(a, e)| a.labels != e.labels || a.props != e.props);
+            if mismatch {
+                let want = fs::read_to_string(case.dir.join("provenance.gram")).unwrap_or_default();
+                return Err(format!("provenance differs\nexpected:\n{want}actual:\n{text}"));
+            }
+        }
         Ok(())
     } else {
         Err(format!(

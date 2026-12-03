@@ -1,0 +1,1 @@
+(case:Case {name: "Each tagged array element has the span of its tag only, not a following comment or a fence's leading space", features: []})

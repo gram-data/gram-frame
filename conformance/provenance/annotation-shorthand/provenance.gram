@@ -1,0 +1,5 @@
+(p1:Row {row: 0, span: 0..18, spelling: frame})
+(p2:Row {row: 1, span: 0..17, spelling: annotation-shorthand})
+(p3:Row {row: 2, span: 12..17, spelling: node, id_span: 13..14, label_seps: [single], label_sep_spans: [14..15], label_spans: [15..16], mentions: [12..17]})
+(p4:Prop {row: 1, key: "x", key_span: 1..2, sep: single, sep_span: 2..2, value_span: 3..4, value_node_kind: integer})
+(p5:Prop {row: 1, key: "y", key_span: 7..8, sep: single, sep_span: 8..8, value_span: 9..10, value_node_kind: integer})

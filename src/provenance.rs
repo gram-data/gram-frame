@@ -2,8 +2,8 @@
 //!
 //! The frame holds what the document means. Provenance holds how it was written: where each element's text
 //! is, which arrow family and direction a relationship used, whether a label followed `:` or `::`, and which
-//! syntax-tree node each property value came from. It is produced by this crate only, never by a direct-to-frame
-//! parser, and conformance cases do not compare it.
+//! syntax-tree node each property value came from. A Layer 2 producer records it; a direct-to-frame parser does not.
+//! The conformance corpus compares it for the cases that carry a `provenance.gram` (ADR-005 2.6).
 
 use crate::frame::Handle;
 use std::fmt;

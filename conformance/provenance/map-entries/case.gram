@@ -1,0 +1,1 @@
+(case:Case {name: "Each entry of a map value has key, value, node kind, tag and array element spans", features: []})

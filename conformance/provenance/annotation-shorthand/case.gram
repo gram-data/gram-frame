@@ -1,0 +1,1 @@
+(case:Case {name: "Annotation shorthand rows span the annotation and its target", features: [annotation]})

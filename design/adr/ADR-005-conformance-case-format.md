@@ -18,7 +18,7 @@ Two forces constrain the format. First, many inputs are invalid gram (a syntax e
 
 ### 2.1 One directory per case
 
-A case is a directory `conformance/<topic>/<case-id>/`, with `<case-id>` lower-case words joined by hyphens, unique across the corpus and never reused. It holds four files:
+A case is a directory `conformance/<topic>/<case-id>/`, with `<case-id>` lower-case words joined by hyphens, unique across the corpus and never reused. It holds four files, and a fifth when the case checks provenance:
 
 | File | Content |
 |---|---|
@@ -26,6 +26,7 @@ A case is a directory `conformance/<topic>/<case-id>/`, with `<case-id>` lower-c
 | `frame.gram` | The expected element table (2.2). Valid gram. |
 | `diagnostics.gram` | The expected diagnostics (2.3). Valid gram. |
 | `case.gram` | One node `(case:Case {name: "...", features: [...]})`. `name` describes the case for a person; `features` is an array of symbols naming the syntax the input uses, from `conformance/vocabulary.gram`: `annotation`, `path`, `subject-pattern`, `header-record`, `double-colon-label`, `left-arrow`, `undirected-arrow`, `bidirectional-arrow`, `double-arrow`, `squiggle-arrow`. May carry `notes`. Valid gram. |
+| `provenance.gram` | Optional. The expected provenance (2.6). Valid gram. |
 
 ### 2.2 Expected table
 
@@ -53,6 +54,22 @@ The runner parses `frame.gram` with the `tree-sitter-gram` binding for its langu
 
 Each package keeps a `skips.gram` next to its runner and writes a `conformance-results.gram` per run, in the same shapes the `gram-value` corpus uses: one node per skip or per result, with `status` of `passed`, `failed`, `skipped`, or `not-applicable`. A skipped case must still fail, and an unexpected pass fails the run. A result-matrix generator, adapted from `gram-value`'s `scripts/gen-parity-matrix.py`, is added when a second runner exists; until then the results file and the runner's summary line are the report.
 
+### 2.6 Expected provenance
+
+A case that checks provenance (ADR-004) adds `provenance.gram`: one node per recorded fact, in this order: every row (`Row`) by handle, then for each property in row order the property (`Prop`), its array elements (`Item`) and its map entries (`Entry`) with their own elements, then one `Strings` node. Spans are half-open byte ranges written as gram ranges (`span: 12..18`). A field that is absent or empty is omitted.
+
+| Node | Fields |
+|---|---|
+| `Row` | `row` (handle), `span`, `spelling`, then when present `id_span`, `arrow_family` (`single`, `double`, `squiggle`), `arrow_direction` (`forward`, `backward`, `both`, `undirected`), `arrow_span`, `brackets`, `label_seps` (array of `single`, `double`), `label_sep_spans`, `label_spans`, `doc_comment`, `record_span`, `mentions` (array of ranges) |
+| `Prop` | `row`, `key`, `key_span`, `sep` (`single`, `double`), `sep_span`, `value_span`, `value_node_kind`, and `tag_span` when present |
+| `Item` | `row`, `key`, `entry` (the map entry key, when the element is inside a map entry), `index`, `span`, `node_kind`, and `tag_span` when present |
+| `Entry` | `row`, `key` (the property holding the map), `entry`, `key_span`, `value_span`, `value_node_kind`, and `tag_span` when present |
+| `Strings` | `spans` (array of ranges), the multi-line strings of ADR-004 2.3a |
+
+The runner renders the producer's provenance in this shape and compares each node's label and fields with the file, so field values follow the equality rules of 2.2. A case without `provenance.gram` checks no provenance. Provenance is a separate capability from features: a runner whose producer records none (a Layer 3 parser, ADR-004) ignores `provenance.gram`, and a Layer 2 producer must match it.
+
+The expected file is written by a person. `provenance.gram` for a new case is first generated from the Rust implementation (the runner's ignored `write_provenance` test) and then read against `input.gram`, span by span, with the text each span covers, before it is kept. A generated file that has not been read says only what the implementation does.
+
 ## 3. Alternatives Considered
 
 3.1. **The input as a string property inside a gram file.** Rejected: escapes make multi-line inputs unreadable, and byte offsets for diagnostics would no longer be visible in the file.
@@ -65,16 +82,20 @@ Each package keeps a `skips.gram` next to its runner and writes a `conformance-r
 
 3.5. **Compare tables up to row renaming.** Rejected: see ADR-001.
 
+3.6. **Provenance as a column of `frame.gram`.** Rejected: the frame must be comparable by producers that record no provenance, and every case would then carry spans it does not exercise.
+
+3.7. **Compare provenance by the text each span covers instead of byte offsets.** Rejected: two producers can cover the same text at different places, and byte offsets are what consumers act on (ADR-003 2.1).
+
 ## 4. Consequences
 
 - Each language needs the `tree-sitter-gram` binding and a loader for `frame.gram` in its tests, as in the sibling corpus.
 - The lint script runs over `frame.gram`, `diagnostics.gram`, and `case.gram`, and skips `input.gram`.
-- Provenance and the header record have no case kind yet (ADR-004; RFC-001 question 7.1).
+- Provenance is compared through the optional `provenance.gram` (2.6). The topic `conformance/provenance/` holds cases whose point is provenance. The arrow token of a relationship that restates an earlier one is not recorded, so no case expects it, and a doc comment's provenance is left out until RFC-002 settles how doc comments lower.
 - The `anon-` prefix is reserved in corpus inputs only; real documents may use any identifier.
 - `conformance/vocabulary.gram` lists the allowed diagnostic codes, severities and features. The runner fails on a name outside it and on a listed code or feature that no case uses.
 - The Rust runner reads `frame.gram` and `diagnostics.gram` with this crate's own `lower`, so its loader shares the class rules with the producer under test. A runner in another language reads them with its own `tree-sitter-gram` binding.
 - `gram lint --strict` over every file except `input.gram` is a separate check from the runner.
-- Follow-up work: a result-matrix generator once a second runner exists, a case kind for provenance (ADR-004), and a Layer 3 runner.
+- Follow-up work: a result-matrix generator once a second runner exists, and a Layer 3 runner.
 
 ## 5. Related
 

@@ -1,0 +1,1 @@
+(case:Case {name: "A document with no header record has no record span", features: []})

@@ -1,0 +1,6 @@
+(a:N)
+(b:N)
+[anon-3 | a, b]
+[g | a, b]
+[anon-5 | c, a]
+(c)

@@ -1,0 +1,1 @@
+(case:Case {name: "Spans count the bytes of a leading byte order mark", features: []})

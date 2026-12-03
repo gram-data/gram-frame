@@ -1,0 +1,1 @@
+(case:Case {name: "A chain of hops has a path row spanning the chain and one row per hop", features: [path]})

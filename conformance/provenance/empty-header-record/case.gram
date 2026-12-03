@@ -1,0 +1,1 @@
+(case:Case {name: "An empty header record is recorded though the frame row's record is empty either way", features: [header-record]})

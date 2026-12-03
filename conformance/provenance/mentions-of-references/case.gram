@@ -1,0 +1,1 @@
+(case:Case {name: "Every endpoint, member and implicit reference of an identifier is a mention", features: [subject-pattern]})

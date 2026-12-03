@@ -1,0 +1,2 @@
+(p1:Row {row: 0, span: 0..9, spelling: frame, record_span: 0..2})
+(p2:Row {row: 1, span: 3..8, spelling: node, id_span: 4..5, label_seps: [single], label_sep_spans: [5..6], label_spans: [6..7], mentions: [3..8]})
