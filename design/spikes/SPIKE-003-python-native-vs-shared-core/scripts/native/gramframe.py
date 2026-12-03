@@ -62,13 +62,14 @@ def check(res, node):
 def number(n):
     k, t = n.type, text(n)
     if k == "integer":
+        if t == "-0":      # spec/values.md 2.1: `-0` lowers to the integer 0; gram_value's constructor rejects it
+            return gv.integer(0)
         return check(gv.integer_from_digits(t), n)
     if k == "decimal":
         return check(gv.decimal_from_text(t), n)
     if k in ("hexadecimal", "octal"):
-        neg = t.startswith("-")
-        t2 = t.lstrip("+-")
-        return gv.integer(-int(t2[2:], 16 if k == "hexadecimal" else 8) if neg else int(t2[2:], 16 if k == "hexadecimal" else 8))
+        # spec/values.md 2.1: `0x[0-9a-fA-F]+` and `0[0-7]+` (so `010` is 8); neither has a sign
+        return gv.integer(int(t[2:], 16) if k == "hexadecimal" else int(t, 8))
     if k == "measurement":
         m = re.fullmatch(r"(.*?)([A-Za-z]+)", t)
         mag = m.group(1)
