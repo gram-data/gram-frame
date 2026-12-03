@@ -410,6 +410,12 @@ fn a_kept_multiline_string_is_listed_once_in_every_position() {
 }
 
 #[test]
+fn a_newline_in_a_comment_between_tag_and_string_is_not_a_line_break_of_the_string() {
+    let src = "(a {s: md// c\n`y`, t: ```md// c\nz\n```})\n";
+    assert_eq!(strings(src), ["```md// c\nz\n```"]);
+}
+
+#[test]
 fn strings_without_a_line_break_are_not_listed() {
     // A comment holding a fence, and quoted strings holding backticks or a fence on one line.
     let src = "// ```\nnot a string\n// ```\n(a {s: \"``` x ```\", t: `b`})\n";

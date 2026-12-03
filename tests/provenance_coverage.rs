@@ -106,7 +106,18 @@ fn walk(n: Node<'_>, src: &str, l: &Located, gaps: &mut BTreeMap<&'static str, V
         ("doc_comment", _, _) => miss("doc comment", contains(&l.doc, &r)),
         _ => {}
     }
-    if matches!(n.kind(), "string_literal" | "tagged_string") && src[r.clone()].contains('\n') {
+    // A newline in a comment between a tag and its string is the comment's, so only the string's own parts count.
+    let own_break = match n.kind() {
+        "string_literal" => src[r.clone()].contains('\n'),
+        "tagged_string" => {
+            let mut c = n.walk();
+            let tag = n.child_by_field_name("tag").map(|t| t.id());
+            let found = n.children(&mut c).any(|k| Some(k.id()) != tag && !k.is_extra() && src[k.byte_range()].contains('\n'));
+            found
+        }
+        _ => false,
+    };
+    if own_break {
         miss("multi-line string", contains(&l.strings, &r));
     }
     let mut c = n.walk();

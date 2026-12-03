@@ -56,12 +56,25 @@ pub fn lower(src: &str) -> Lowering {
 }
 
 /// The span of every string node whose text contains a line break, in source order.
+/// Whether a string has a line break of its own. A comment between a tag and its string can hold a newline that is
+/// not part of the string, so for a tagged string only the parts that are not the tag or an extra count.
+fn has_line_break(src: &str, n: Node<'_>) -> bool {
+    if n.kind() == "string_literal" {
+        return src[n.byte_range()].contains('\n');
+    }
+    let mut c = n.walk();
+    let found = n
+        .children(&mut c)
+        .any(|k| k.id() != n.child_by_field_name("tag").map_or(0, |t| t.id()) && !k.is_extra() && src[k.byte_range()].contains('\n'));
+    found
+}
+
 fn multiline_strings(src: &str, root: Node<'_>) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
         if matches!(n.kind(), "string_literal" | "tagged_string") {
-            if src[n.byte_range()].contains('\n') {
+            if has_line_break(src, n) {
                 out.push(n.byte_range());
             }
             continue;

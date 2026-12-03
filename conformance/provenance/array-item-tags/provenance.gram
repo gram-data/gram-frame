@@ -10,4 +10,4 @@
 (p10:Item {row: 1, key: "zs", index: 0, span: 48..63, node_kind: tagged_string, tag_span: 51..53})
 (p11:Prop {row: 1, key: "ws", key_span: 66..68, sep: single, sep_span: 68..69, value_span: 70..84, value_node_kind: array})
 (p12:Item {row: 1, key: "ws", index: 0, span: 71..83, node_kind: tagged_string, tag_span: 75..77})
-(p13:Strings {spans: [30..40, 48..63, 71..83]})
+(p13:Strings {spans: [48..63, 71..83]})

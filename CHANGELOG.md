@@ -10,6 +10,7 @@ All notable changes to `gram-frame` are documented here.
 
 ### Fixed
 - **`RowProvenance.doc_comment` on the frame row:** a doc comment immediately before the header record is now recorded on row 0. It was dropped before.
+- **`Provenance::string_spans()` and comments in tagged strings:** a tagged string whose only newline is inside a comment between the tag and the string (`md// c` then a line break and a quoted string) is no longer listed, since the line break is the comment's. Fenced strings are listed as before.
 
 ## [0.1.6] - 2026-12-03
 
