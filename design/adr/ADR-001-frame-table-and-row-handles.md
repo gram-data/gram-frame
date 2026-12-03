@@ -63,6 +63,8 @@ A table is well-formed when all of these hold. A check for them is part of `gram
 3. No row is reachable from itself through `members`.
 4. Row 0 exists and has no members.
 
+Nothing here limits how many rows list the same handle as a member, anonymous or not. A chain such as `(:A)-[:R]->(:B)<-[:S]-(:C)` has one anonymous node, `(:B)`, that both relationships list, so an anonymous row can have several parents. The conformance case `paths/multi-hop-anonymous-shared-node` records it. The consequence falls on writing text from a table: such a row has no identifier to mention it by, so it can be written only once, as the shared node of a chain, and a table that needs it written twice elsewhere has no document form (RFC-003 7.10).
+
 ### 2.5 The frame row
 
 Every table starts with the frame row. Its `id` is null, its `labels` are empty, its `props` are the leading header record, and its `members` are empty: it contains every other row implicitly, so the table does not record which elements were written as top-level statements. That is spelling and belongs in provenance. A document with no header has an empty record, and an empty document is a table of one row. The row is named for the frame because it is the outermost pattern that the table unfolds; "doc" is reserved for gramdoc, the documentation-comment language.
