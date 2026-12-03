@@ -4,6 +4,10 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- **`lower` no longer overflows the stack on deeply nested brackets:** `[ | [ | ...` about 50,000 levels deep aborted the process (and killed a Python host with SIGSEGV). Lowering now walks nested brackets with an explicit stack, in the same row order as before, so a library call cannot abort the host on any input. There is no nesting limit, no new diagnostic code and no change to the frame, so ADR-003, the conformance corpus and the agent skill are unchanged. The other walks were checked: relationship chains, the resolution passes and `graph::classify` already used loops, and value nesting is bounded by the grammar (arrays hold scalars, map entries hold scalars or arrays), so `lower_value` cannot recurse deeply.
+- **Lowering time on deeply nested input:** finding the doc comment before each element asked tree-sitter for a node's previous sibling and parent, which cost time in the depth of the tree and made lowering quadratic (8,000 levels took 25 s in a debug build, now under 0.1 s). Doc comments are now located in one pass; which comment attaches to which element is unchanged.
+
 ## [0.1.7] - 2026-12-03
 
 ### Added

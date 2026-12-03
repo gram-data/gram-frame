@@ -47,7 +47,7 @@ pub fn lower(src: &str) -> Lowering {
     let tree = parser.parse(src, None).expect("parsing without a timeout always finishes");
     let root = tree.root_node();
 
-    let mut doc = Doc { src, lines: None, defs: Vec::new(), node_refs: Vec::new(), bare_refs: Vec::new(), header_span: None, diags: Vec::new() };
+    let mut doc = Doc { src, lines: None, defs: Vec::new(), node_refs: Vec::new(), bare_refs: Vec::new(), header_span: None, diags: Vec::new(), docs: doc_comments(root) };
     syntax_diagnostics(&mut doc, root);
     doc.collect(root);
     let mut low = doc.finish();
@@ -96,6 +96,12 @@ enum Member {
     NodeRef(usize),
     /// A bare identifier inside `[v | ...]`: a reference to a row of any class.
     BareRef(usize),
+}
+
+/// What `open_bracket` found: a finished member, or a new row and the elements still to walk.
+enum Opened<'t> {
+    Done(Member),
+    Open(usize, std::vec::IntoIter<Node<'t>>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -193,14 +199,35 @@ struct Item<'a> {
     span: Range<usize>,
 }
 
+/// The doc comment written immediately before each syntax node, with nothing between, keyed by `Node::id`.
+///
+/// One linear pass. Asking a node for its previous sibling or its parent costs time in the depth of the tree
+/// (tree-sitter finds them by descending from the root), which made lowering quadratic on deeply nested input.
+fn doc_comments(root: Node<'_>) -> HashMap<usize, Range<usize>> {
+    let mut out = HashMap::new();
+    let mut stack = vec![(root, None)];
+    while let Some((n, prev_of_n)) = stack.pop() {
+        let mut prev_child: Option<Node<'_>> = None;
+        let mut c = n.walk();
+        let children: Vec<Node<'_>> = n.children(&mut c).collect();
+        for k in children {
+            // A comment before the first member sits before the member list itself, not inside it.
+            let before = prev_child.or_else(|| prev_of_n.filter(|_| n.kind() == "subject_pattern_elements"));
+            if let Some(p) = before.filter(|p| p.kind() == "doc_comment") {
+                out.insert(k.id(), p.byte_range());
+            }
+            if k.child_count() > 0 {
+                stack.push((k, prev_child));
+            }
+            prev_child = Some(k);
+        }
+    }
+    out
+}
+
 /// The doc comment written immediately before a syntax node, with nothing between.
-fn doc_before(n: Node<'_>) -> Option<Range<usize>> {
-    // A comment before the first member sits before the member list itself, not inside it.
-    let prev = n.prev_sibling().or_else(|| {
-        let parent = n.parent().filter(|p| p.kind() == "subject_pattern_elements")?;
-        parent.prev_sibling()
-    });
-    prev.filter(|p| p.kind() == "doc_comment").map(|p| p.byte_range())
+fn doc_before(docs: &HashMap<usize, Range<usize>>, n: Node<'_>) -> Option<Range<usize>> {
+    docs.get(&n.id()).cloned()
 }
 
 /// Family and direction of an arrow node.
@@ -283,6 +310,8 @@ struct Doc<'s> {
     /// The span of the header record, when one was written.
     header_span: Option<Range<usize>>,
     diags: Vec<Diagnostic>,
+    /// Doc comments by the node they precede; see [`doc_comments`].
+    docs: HashMap<usize, Range<usize>>,
 }
 
 fn syntax_diagnostics(doc: &mut Doc<'_>, root: Node<'_>) {
@@ -366,7 +395,7 @@ impl<'s> Doc<'s> {
         let d = self.new_def(doc, 0..self.src.len(), RANK_CONTAINER, None, Spelling::Frame);
         debug_assert_eq!(d, 0);
         // A doc comment immediately before the header record belongs to the frame row.
-        self.defs[d].prov.doc_comment = header.and_then(doc_before);
+        self.defs[d].prov.doc_comment = header.and_then(|h| doc_before(&self.docs, h));
 
         let mut c = root.walk();
         for child in root.named_children(&mut c) {
@@ -572,37 +601,47 @@ impl<'s> Doc<'s> {
         }
         let d = self.new_def(s, n.byte_range(), RANK_NODE, parent, Spelling::Node);
         self.defs[d].weak = bare;
-        self.defs[d].prov.doc_comment = doc_before(n);
+        self.defs[d].prov.doc_comment = doc_before(&self.docs, n);
         Member::Def(d)
     }
 
     /// `[subject | members]`. A bracket with only an identifier and no members is the same bare appearance as a
     /// node-form `(id)`.
-    fn bracket(&mut self, n: Node<'_>, parent: Option<usize>) -> Member {
-        let s = self.subject(n, Vec::new());
-        // The `elements` field is on both the `|` token and the list; take the list.
-        let mut cursor = n.walk();
-        let elements = n.named_children(&mut cursor).find(|e| e.kind() == "subject_pattern_elements");
-        let bare = s.is_bare_id() && elements.is_none();
-        if parent.is_some() && bare {
-            let id_span = s.id_span.clone().unwrap_or_else(|| n.byte_range());
-            self.node_refs.push(Ref { id: s.id.unwrap(), span: n.byte_range(), id_span, owners: parent.into_iter().collect() });
-            return Member::NodeRef(self.node_refs.len() - 1);
+    ///
+    /// Brackets nest as deeply as the text allows, so this walks them with an explicit stack: a library function
+    /// must not exhaust the call stack on any input. Rows are created in the same pre-order a recursive walk would
+    /// give (a container before its members, members in source order), and a container is added to its parent's
+    /// members when it is complete.
+    fn bracket<'t>(&mut self, n: Node<'t>, parent: Option<usize>) -> Member {
+        let mut stack: Vec<(usize, std::vec::IntoIter<Node<'t>>)> = Vec::new();
+        match self.open_bracket(n, parent) {
+            Opened::Done(m) => return m,
+            Opened::Open(d, kids) => stack.push((d, kids)),
         }
-        let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, parent, Spelling::Bracket);
-        self.defs[d].weak = bare;
-        self.defs[d].prov.doc_comment = doc_before(n);
-        let Some(elements) = elements else {
-            return Member::Def(d);
-        };
-        let mut c = elements.walk();
-        for e in elements.named_children(&mut c) {
+        loop {
+            let Some((d, kids)) = stack.last_mut() else { unreachable!("the stack is only emptied by returning") };
+            let d = *d;
+            let Some(e) = kids.next() else {
+                stack.pop();
+                let done = Member::Def(d);
+                match stack.last() {
+                    Some(&(p, _)) => self.defs[p].members.push(done),
+                    None => return done,
+                }
+                continue;
+            };
             if bad(e) {
                 continue;
             }
             let m = match e.kind() {
                 "node_pattern" => self.node(e, Some(d), false),
-                "subject_pattern" => self.bracket(e, Some(d)),
+                "subject_pattern" => match self.open_bracket(e, Some(d)) {
+                    Opened::Done(m) => m,
+                    Opened::Open(child, kids) => {
+                        stack.push((child, kids));
+                        continue;
+                    }
+                },
                 "relationship_pattern" => self.chain(e, Some(d)),
                 "pattern_reference" => {
                     let Some(id) = e.child_by_field_name("identifier") else { continue };
@@ -613,7 +652,32 @@ impl<'s> Doc<'s> {
             };
             self.defs[d].members.push(m);
         }
-        Member::Def(d)
+    }
+
+    /// The part of a bracket that is not its members: either a finished member (a bare reference, or a bracket
+    /// with no elements) or a new row with the elements still to walk.
+    fn open_bracket<'t>(&mut self, n: Node<'t>, parent: Option<usize>) -> Opened<'t> {
+        let s = self.subject(n, Vec::new());
+        // The `elements` field is on both the `|` token and the list; take the list.
+        let mut cursor = n.walk();
+        let elements = n.named_children(&mut cursor).find(|e| e.kind() == "subject_pattern_elements");
+        let bare = s.is_bare_id() && elements.is_none();
+        if parent.is_some() && bare {
+            let id_span = s.id_span.clone().unwrap_or_else(|| n.byte_range());
+            self.node_refs.push(Ref { id: s.id.unwrap(), span: n.byte_range(), id_span, owners: parent.into_iter().collect() });
+            return Opened::Done(Member::NodeRef(self.node_refs.len() - 1));
+        }
+        let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, parent, Spelling::Bracket);
+        self.defs[d].weak = bare;
+        self.defs[d].prov.doc_comment = doc_before(&self.docs, n);
+        match elements {
+            None => Opened::Done(Member::Def(d)),
+            Some(elements) => {
+                let mut c = elements.walk();
+                let kids: Vec<Node<'t>> = elements.named_children(&mut c).collect();
+                Opened::Open(d, kids.into_iter())
+            }
+        }
     }
 
     /// `@k(v) @@id:Label pattern`: one anonymous or identified annotation of the pattern that follows.
@@ -652,7 +716,7 @@ impl<'s> Doc<'s> {
             }
         };
         let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, None, Spelling::AnnotationShorthand);
-        self.defs[d].prov.doc_comment = doc_before(n);
+        self.defs[d].prov.doc_comment = doc_before(&self.docs, n);
         let m = match target.kind() {
             "node_pattern" => self.node(target, Some(d), false),
             "subject_pattern" => self.bracket(target, Some(d)),
@@ -710,7 +774,7 @@ impl<'s> Doc<'s> {
         }
         // A doc comment before the chain belongs to its first row.
         let head = path.unwrap_or(hop_defs[0]);
-        self.defs[head].prov.doc_comment = doc_before(n);
+        self.defs[head].prov.doc_comment = doc_before(&self.docs, n);
 
         let mut node_members = Vec::new();
         for (j, &ne) in node_elems.iter().enumerate() {
