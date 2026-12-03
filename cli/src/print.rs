@@ -176,6 +176,12 @@ pub fn json_rows(low: &Lowering, with_graph: bool, provenance: bool) -> Result<V
                         "brackets": a.brackets.as_ref().map(|b| [b.start, b.end]),
                     });
                 }
+                if let Some(rs) = &p.record_span {
+                    r["record_span"] = json!([rs.start, rs.end]);
+                }
+                if !p.mentions.is_empty() {
+                    r["mentions"] = json!(p.mentions.iter().map(|m| [m.start, m.end]).collect::<Vec<_>>());
+                }
                 r["label_separators"] = json!(p.label_seps.iter().map(|s| separator(*s)).collect::<Vec<_>>());
                 let props: Vec<Json> = low
                     .provenance

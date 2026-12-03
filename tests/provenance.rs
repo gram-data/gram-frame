@@ -433,3 +433,42 @@ fn multiline_strings_are_listed_for_every_kind_of_dropped_element() {
     }
     assert_eq!(strings("(a:N {s: ```\nt\n```})\n(a:M {s: ```\nu\n```})\n").len(), 2);
 }
+
+#[test]
+fn record_span_says_whether_a_header_record_was_written() {
+    for (src, want) in [("{}\n(a:N)", Some("{}")), ("{k: 1}\n(a:N)", Some("{k: 1}")), ("(a:N)", None), ("{} (a:N)", Some("{}")), ("", None)] {
+        let out = lower(src);
+        let row0 = &out.provenance.rows()[0];
+        assert_eq!(row0.record_span.as_ref().map(|r| text(src, r)), want, "{src:?}");
+        assert!(out.provenance.rows().iter().skip(1).all(|r| r.record_span.is_none()), "{src:?}");
+    }
+    // An empty record and no record give the same frame; only provenance tells them apart.
+    assert_eq!(lower("{}\n(a:N)").frame, lower("(a:N)").frame);
+}
+
+fn mentions(src: &str, id: &str) -> Vec<String> {
+    let out = lower(src);
+    let row = out.frame.rows().iter().position(|r| r.id.as_deref() == Some(id)).unwrap_or_else(|| panic!("no row {id}"));
+    out.provenance.rows()[row].mentions.iter().map(|r| text(src, r).to_string()).collect()
+}
+
+#[test]
+fn mentions_list_every_appearance_of_an_identifier() {
+    // A bare mention before the definition.
+    let src = "(a)\n(a:N)";
+    let out = lower(src);
+    assert_eq!(out.frame.rows().len(), 2);
+    let spans: Vec<_> = out.provenance.rows()[1].mentions.iter().map(|r| (r.start, r.end)).collect();
+    assert_eq!(spans, [(0, 3), (4, 9)]);
+    // A single definition has one mention.
+    assert_eq!(mentions("(a:N)", "a"), ["(a:N)"]);
+    // References as relationship endpoints, and a bare member.
+    assert_eq!(mentions("(a:N)\n(b:N)\n(a)-->(b)\n[g | a, b]", "a"), ["(a:N)", "(a)", "a"]);
+    // An implicit node lists each reference.
+    assert_eq!(mentions("(a)-->(b)\n(b)-->(c)", "b"), ["(b)", "(b)"]);
+    // A restating arrow is a mention of the relationship.
+    assert_eq!(mentions("(a:N)\n(b:N)\n(a)-[r:R]->(b)\n(a)-[r]->(b)", "r").len(), 2);
+    // A definition dropped with a diagnostic is not an appearance.
+    let src = "(a:N)\n(a:M)";
+    assert_eq!(mentions(src, "a"), ["(a:N)"]);
+}

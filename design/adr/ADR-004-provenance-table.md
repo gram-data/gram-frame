@@ -33,6 +33,8 @@ The table has one record per element row, joined on `row` (ADR-001):
 | `label_sep_spans` | list of byte range | The byte range of each `:` or `::` separator token, parallel to `label_seps`. |
 | `label_spans` | list of byte range | One per label name. |
 | `doc_comment` | byte range or null | The doc comment (`/** ... */`) written immediately before the element, with nothing between; a plain `//` comment between them breaks the attachment. A comment before a chain belongs to its first row (the path row, or the only relationship). |
+| `record_span` | byte range or null | On the frame row only: the byte range of the header record when the document wrote one, even an empty `{}`; null when it did not (the frame is the same either way). Null on every other row. |
+| `mentions` | list of byte range | Every appearance of the row's identifier that resolved to the row, in source order: its definition, an identifier-only `(a)` that restated or declared it, each reference to it as a relationship endpoint or member, and a restating arrow. A node appearance spans the node, a bare member spans the identifier, any other element spans the element. Appearances dropped with a diagnostic are not listed. Empty for rows without an identifier and for the frame row. |
 
 ### 2.2 Property provenance
 

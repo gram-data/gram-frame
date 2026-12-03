@@ -296,3 +296,17 @@ fn provenance_json_lists_multiline_string_spans_even_for_dropped_elements() {
     let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
     assert!(v["files"][0].get("string_spans").is_none());
 }
+
+#[test]
+fn provenance_json_shows_record_span_and_mentions() {
+    let o = run(&["table", "--format", "json", "--provenance", "-e", "{}\n(a)\n(a:N)"]);
+    let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let rows = v["files"][0]["rows"].as_array().unwrap();
+    assert_eq!(rows[0]["record_span"], serde_json::json!([0, 2]));
+    assert!(rows[0].get("mentions").is_none());
+    assert!(rows[1].get("record_span").is_none());
+    assert_eq!(rows[1]["mentions"], serde_json::json!([[3, 6], [7, 12]]));
+    let o = run(&["table", "--format", "json", "--provenance", "-e", "(a:N)"]);
+    let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    assert!(v["files"][0]["rows"][0].get("record_span").is_none());
+}

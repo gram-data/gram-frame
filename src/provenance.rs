@@ -115,6 +115,15 @@ pub struct RowProvenance {
     pub label_spans: Vec<Range<usize>>,
     /// The doc comment (`/** ... */`) written immediately before the element, with nothing between.
     pub doc_comment: Option<Range<usize>>,
+    /// For the frame row (row 0): the byte span of the header record (`{...}`) when the document wrote one, even an
+    /// empty `{}`, and `None` when it did not. Always `None` on every other row.
+    pub record_span: Option<Range<usize>>,
+    /// The byte span of every appearance of the row's identifier that resolved to the row, in source order: its
+    /// definition, a bare `(a)` that restated or declared it, a reference to it as a relationship endpoint or
+    /// member, and the restating arrow of a relationship. A node appearance spans the node (`(a)`), a bare member
+    /// spans the identifier, and any other element spans the element. Appearances dropped with a diagnostic are
+    /// not listed. Empty for a row without an identifier and for the frame row.
+    pub mentions: Vec<Range<usize>>,
 }
 
 /// The syntax facts of one scalar element inside a top-level array property value.

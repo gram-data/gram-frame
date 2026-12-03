@@ -47,7 +47,7 @@ pub fn lower(src: &str) -> Lowering {
     let tree = parser.parse(src, None).expect("parsing without a timeout always finishes");
     let root = tree.root_node();
 
-    let mut doc = Doc { src, lines: None, defs: Vec::new(), node_refs: Vec::new(), bare_refs: Vec::new(), diags: Vec::new() };
+    let mut doc = Doc { src, lines: None, defs: Vec::new(), node_refs: Vec::new(), bare_refs: Vec::new(), header_span: None, diags: Vec::new() };
     syntax_diagnostics(&mut doc, root);
     doc.collect(root);
     let mut low = doc.finish();
@@ -267,6 +267,8 @@ struct Doc<'s> {
     defs: Vec<Def>,
     node_refs: Vec<Ref>,
     bare_refs: Vec<Ref>,
+    /// The span of the header record, when one was written.
+    header_span: Option<Range<usize>>,
     diags: Vec<Diagnostic>,
 }
 
@@ -339,6 +341,7 @@ impl<'s> Doc<'s> {
     fn collect(&mut self, root: Node<'_>) {
         // The frame row is the outermost pattern and its record is the header. It is always row 0, and it never has members.
         let header = root.child_by_field_name("root").filter(|r| !bad(*r));
+        self.header_span = header.map(|r| r.byte_range());
         let (props, raw_props, _) = match header {
             Some(record) => {
                 let items = self.record_items(record);
@@ -952,6 +955,48 @@ impl<'s> Doc<'s> {
             }
         }
 
+        // Appearances of each identifier that resolved to a surviving row (the sources of `RowProvenance.mentions`).
+        let mut def_mentions: Vec<Vec<Range<usize>>> = vec![Vec::new(); n];
+        let mut implicit_mentions: Vec<Vec<Range<usize>>> = vec![Vec::new(); implicit.len()];
+        for (d, def) in self.defs.iter().enumerate().skip(1) {
+            if def.id.is_some() {
+                let t = alias[d].unwrap_or(d);
+                if alive[t] {
+                    def_mentions[t].push(def.span.clone());
+                }
+            }
+        }
+        for (r, t) in node_target.iter().enumerate() {
+            let span = self.node_refs[r].span.clone();
+            match *t {
+                Target::Def(i) => {
+                    let t = alias[i].unwrap_or(i);
+                    if alive[t] {
+                        def_mentions[t].push(span);
+                    }
+                }
+                Target::Implicit(j) => implicit_mentions[j].push(span),
+                Target::None => {}
+            }
+        }
+        for (r, t) in bare_target.iter().enumerate() {
+            let span = self.bare_refs[r].span.clone();
+            match *t {
+                Target::Def(i) => {
+                    let t = alias[i].unwrap_or(i);
+                    if alive[t] {
+                        def_mentions[t].push(span);
+                    }
+                }
+                Target::Implicit(j) => implicit_mentions[j].push(span),
+                Target::None => {}
+            }
+        }
+        for m in def_mentions.iter_mut().chain(implicit_mentions.iter_mut()) {
+            m.sort_by_key(|r| (r.start, r.end));
+            m.dedup();
+        }
+
         // Step 5: handles. Defined rows in definition order, then implicit rows in order of first reference.
         let mut handle = vec![u32::MAX; n];
         let mut next = 0u32;
@@ -1011,6 +1056,8 @@ impl<'s> Doc<'s> {
                 label_sep_spans: p.label_sep_spans,
                 label_spans: p.label_spans,
                 doc_comment: p.doc_comment,
+                record_span: if d == 0 { self.header_span.clone() } else { None },
+                mentions: std::mem::take(&mut def_mentions[d]),
             });
             rows.push(Row {
                 id: def.id.take(),
@@ -1019,7 +1066,7 @@ impl<'s> Doc<'s> {
                 members: mt[d].iter().map(|&t| target_handle(t)).collect(),
             });
         }
-        for (id, (span, id_span)) in implicit.into_iter().zip(implicit_at) {
+        for (j, (id, (span, id_span))) in implicit.into_iter().zip(implicit_at).enumerate() {
             prov.rows.push(RowProvenance {
                 span,
                 spelling: Spelling::BareReference,
@@ -1029,6 +1076,8 @@ impl<'s> Doc<'s> {
                 label_sep_spans: Vec::new(),
                 label_spans: Vec::new(),
                 doc_comment: None,
+                record_span: None,
+                mentions: std::mem::take(&mut implicit_mentions[j]),
             });
             rows.push(Row { id: Some(id), labels: Vec::new(), props: Map::default(), members: Vec::new() });
         }

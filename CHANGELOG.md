@@ -2,6 +2,13 @@
 
 All notable changes to `gram-frame` are documented here.
 
+## [Unreleased]
+
+### Added
+- **`RowProvenance.mentions` (`ADR-004`, issue #8):** the span of every appearance of a row's identifier that resolved to the row (definition, an identifier-only `(a)` before or after it, endpoint and member references, restating arrows), so a reader can see an earlier bare mention that the frame merges into one row. Dropped duplicates are not listed.
+- **`RowProvenance.record_span` (`ADR-004`, issue #9):** on the frame row, the span of the header record when one was written, even `{}`, so a reader can tell `{}` from no header. The frame does not change.
+- Both are new public fields on `RowProvenance`; `table --provenance --format json` shows them as `mentions` and `record_span`.
+
 ## [0.1.5] - 2026-12-03
 
 ### Added
