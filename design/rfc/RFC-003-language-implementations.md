@@ -38,7 +38,7 @@ The corpus covers the table, the diagnostics and, since the provenance cases wer
 1. **The same answer in every supported language.** For every case in the corpus, an implementation in a supported language produces the expected frame and diagnostics, and its provenance where it declares that capability.
 2. **Complete fidelity as the destination, reached in levels.** Gram written in one language reads in another with no loss of fidelity or intent. Level 1 is equivalent frames, level 2 adds comments, and level 3 adds the spelling facts the active profile treats as meaningful (5.2). Each implementation declares the highest level it meets.
 3. **Equivalence that is checked three ways.** A corpus with measurable coverage, a round trip within each language, and a chain of conversions across languages that returns to the source language (5.3).
-4. **A first batch of Rust, Python and TypeScript, then Go and Swift.** The set follows the languages that `tree-sitter-gram` has bindings for and that the sibling library `gram-value` (the shared property-value model) already has directories for, so a consumer that has the syntax and the values can add the frame. Python and TypeScript are first because they are the two languages `relate-gram` plans next. The first batch meets level 1 of 5.2; levels 2 and 3 follow the RFCs that settle them (4, 7.11, 7.12).
+4. **A first batch of Rust, Python and TypeScript, then Go and Swift.** The set follows the languages that `tree-sitter-gram` has bindings for and that the sibling library `gram-value` (the shared property-value model) already has directories for, so a consumer that has the syntax and the values can add the frame. Python and TypeScript are first because they are the two languages `relate-gram` plans next. The first batch meets level 1 of 5.2; levels 2 and 3 follow the RFCs that settle them (4, 7.13, 7.14).
 5. **A stated level of conformance for each release.** Each release of an implementation names the corpus version it was checked against, the fidelity level it meets, and which layers (frame, diagnostics, provenance) pass in full.
 6. **One place where the rules are defined.** A rule changes once, in the specification and corpus, and every implementation follows; a language's tests never become the definition.
 7. **A written comparison of the two strategies for at least one language,** covering the measures of 7.8, as the basis for the decision.
@@ -58,22 +58,26 @@ The corpus covers the table, the diagnostics and, since the provenance cases wer
 
 ### 5.1 What an implementation provides
 
-An implementation offers three layers of surface, and not every language has to offer all of them at first:
+An implementation offers four layers of surface, and not every language has to offer all of them at first:
 
 1. **The frame:** the table, with row handles (the position of a row in the table), labels, properties and members, as lowered from a document. RFC-001 defines the model.
 2. **Diagnostics:** the codes, severities and spans, with a help text that says how to fix each problem.
 3. **Provenance:** the syntax-level facts, which only text-editing tools need.
-4. **Printing:** writing gram text from a frame. The round trip and the cross-language chain of 5.3 require it. An implementation that does not print is conformant to the layers it declares but cannot take part in those two checks. Rust's printer today (`table --format gram`) writes the notation of the conformance corpus, not a document: it names every row, giving an anonymous row a placeholder such as `anon-1`, so reading its output back gives named rows where the original had none. A document printer is a different thing, and a spike (SPIKE-002, a time-boxed test over the corpus and 60,000 random documents) found it works: it writes a row without an identifier inline where its parent lists it, writes a two-node relationship as an arrow and an anonymous path as a chain, mentions a named row by name when its handle is not the next one the text would assign, and fails with a reason on a table no document could produce. Bracket patterns alone are not enough, because an anonymous node shared by two hops of a chain can be written only once, and a bracket cannot do that.
+4. **Printing:** writing gram text from a frame. The round trip and the cross-language chain of 5.3 require it; an implementation that does not print cannot take part in those two checks.
 
 The first three are checked by their own parts of the corpus, whose format ADR-005 defines. An implementation is conformant to the layers it declares, and a producer that records no provenance ignores those files; the corpus already treats provenance as a capability, not a feature of every producer.
+
+Rust's printer today (`table --format gram`) writes the notation of the conformance corpus, not a document: it names every row, giving an anonymous row a placeholder such as `anon-1`, so reading its output back gives named rows where the original had none. A document printer is a different thing, and a spike (SPIKE-002, a time-boxed test over the corpus and 60,000 random documents) found it works. It writes a row without an identifier inline where its parent lists it, writes a two-node relationship as an arrow and an anonymous path as a chain, and mentions a named row by name when its handle is not the next one the text would assign (handles follow the order in which elements start in the text), writing it later. It fails with a reason on a table no document could produce. Bracket patterns alone are not enough: an anonymous node shared by two hops of a chain can be written only once, and a bracket cannot do that.
 
 ### 5.2 Fidelity levels
 
 Each level is a stricter notion of "the same". A level is defined by what a printer that writes gram from a frame must preserve, because that is where a lower level stops being enough.
 
-1. **Level 1, pattern equivalence.** The printed document lowers to a table equal to the original, row for row, and the diagnostics agree on code, severity and span. Row-for-row equality is the same position-by-position comparison the corpus already makes, and SPIKE-002 found it holds for every table a document produced, including the partial table of a document with errors. A table built another way, such as by hand or by another producer, may need a comparison up to renumbering instead. That comparison is cheap, because a named row is identified by its identifier and an anonymous row by where it sits (a node shared by two hops of a chain is numbered by first visit), so no general isomorphism search is needed. Provenance is outside the comparison: it records spelling and byte spans, which change when text is printed again. The diagnostics for a document with errors are compared case by case in the corpus. RFC-002 turns documentation comments (`/** ... */`) into annotation rows, so once it is accepted they belong to this level.
+1. **Level 1, pattern equivalence.** The printed document lowers to a table equal to the original, row for row, and the diagnostics agree on code, severity and span. Provenance is outside the comparison: it records spelling and byte spans, which change when text is printed again. Documentation comments (`/** ... */`) become annotation rows under RFC-002, so once it is accepted they belong to this level.
 2. **Level 2, comments.** Plain comments (`//`) and the layout around them survive a round trip, and each comment keeps its attachment: the element it belongs to, whether it leads or trails, or whether it stands alone. Today the frame records only documentation comments, so this level needs facts that no layer records yet.
 3. **Level 3, profile-guided fidelity.** A profile (a named set of rules layered on the frame, such as the built-in `property-graph` profile, which today produces diagnostics) also declares which spelling facts carry meaning for its users: for example whether `::` and `:` differ, or the family of an arrow. Those facts survive as well, and the equivalence relation is parameterised by the active profile.
+
+Row-for-row equality is the position-by-position comparison the corpus already makes; row order is normative (ADR-001 2.2). SPIKE-002 found it held for every table tried: all 95 corpus tables, including the partial tables of documents with errors, and 60,000 random documents. One class of exceptions is known: a few tables containing a restating arrow came back equivalent but renumbered (7.11). A comparison up to renumbering covers those and any table built another way, such as by hand or by another producer. It is cheap, because a named row is identified by its identifier and an anonymous row by where it sits (a node shared by two hops of a chain is numbered by first visit), so no general isomorphism search is needed. The diagnostics for a document with errors are compared case by case in the corpus.
 
 The levels matter when a tool regenerates text from a frame, as when Python writes gram that Node reads. A tool that edits text in place, using the byte spans in provenance, preserves everything without them.
 
@@ -137,19 +141,22 @@ These hold under every strategy.
 
 7.8. **How does a prototype decide?** The measures (installation steps, size, lowering time, lines of code, cases passing) and the thresholds that favour one strategy over the other need to be stated before the investigation starts, so its result is a decision and not a description.
 
-7.9. **How is node-kind coverage measured and enforced?** Codes and features are covered by the corpus lint; node kinds need a way to be computed over the corpus and a threshold below which a release is blocked.
+7.9. **How are corpus gaps found and enforced?** Codes and features are covered by the corpus lint. Syntax-tree node kinds, and shapes such as a chain with an anonymous shared node, need a way to be computed over the corpus and a threshold below which a release is blocked.
 
-7.10. **Where does the document printer live, and what does it do with a table no document could produce?** SPIKE-002 shows what the printer does for tables documents produce. A table can be well formed and still unprintable, for example when an anonymous row has several parents that are not the shared node of a chain; the table invariants do not forbid it. Whether the printer belongs to the library or to each implementation, and whether the invariants should name this case, are open. Restating arrows (a bare arrow that repeats an earlier relationship) were not covered, and a few tables that include one came back renumbered.
+7.10. **Where does the document printer live, and what does it report for a table no document could produce?** A table can be well formed and still unprintable, for example when an anonymous row has several parents that are not the shared node of a chain; the table invariants do not forbid it. Whether the printer belongs to the library or to each implementation, and whether the invariants should name this case, are open.
 
-The next three questions are settled by the later RFCs named in the Non-Goals. They are listed because levels 2 and 3 depend on them, not because they block this RFC.
+7.11. **Do restating arrows round-trip row for row?** A bare arrow that repeats an earlier relationship merges into it. In SPIKE-002 a few tables containing one came back renumbered, and the document generator did not produce them, so the extent is unknown.
 
-7.11. **What are the attachment rules for plain comments?** Leading, trailing and standalone comments need a rule that a case can check. The question is the plain-comment counterpart of the one RFC-002 settles for documentation comments.
+7.12. **Where does the cross-language chain run?** It needs every implementation in one environment, and that interacts with where each implementation lives (7.4) and how releases are coordinated (7.5).
 
-7.12. **How does a profile declare which spellings are meaningful?** Profiles produce diagnostics today. Whether a declaration is a list of provenance facts, a predicate, or something else determines how level 3 is checked.
+The next three questions are settled by RFC-002 or by the later RFCs named in the Non-Goals. They are listed because levels 2 and 3 depend on them, not because they block this RFC.
 
-7.13. **Does level 1 wait for RFC-002?** The level's definition includes documentation comments only once RFC-002, now in review, is accepted; until then they sit between levels 1 and 2.
+7.13. **What are the attachment rules for plain comments?** Leading, trailing and standalone comments need a rule that a case can check. The question is the plain-comment counterpart of the one RFC-002 settles for documentation comments.
 
-7.14. **Where does the cross-language chain run?** It needs every implementation in one environment, and that interacts with where each implementation lives (7.4) and how releases are coordinated (7.5).
+7.14. **How does a profile declare which spellings are meaningful?** Profiles produce diagnostics today. Whether a declaration is a list of provenance facts, a predicate, or something else determines how level 3 is checked.
+
+7.15. **Does level 1 wait for RFC-002?** The level's definition includes documentation comments only once RFC-002, now in review, is accepted; until then they sit between levels 1 and 2.
+
 
 ## 8. ADRs
 
