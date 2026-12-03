@@ -1,0 +1,6 @@
+[anon-1 | anon-2, anon-4]
+[anon-2:R | anon-3, anon-5]
+(anon-3:A)
+[anon-4:S | anon-6, anon-5]
+(anon-5:B)
+(anon-6:C)

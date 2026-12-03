@@ -1,0 +1,1 @@
+(case:Case {name: "An anonymous node shared by two hops is one row with two parents", features: [path, left-arrow]})
