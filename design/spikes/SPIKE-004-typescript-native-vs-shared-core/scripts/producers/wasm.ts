@@ -1,6 +1,4 @@
 // Candidate B: the Rust library as a WASI module (scripts/wasm-core), called through a C-style function that returns JSON.
-import { readFileSync } from "node:fs";
-import { WASI } from "node:wasi";
 import { unwrap, integer, array, map, string, boolean, range, measurement, tagged, bigDecimal, decimal, type Value } from "@gram-data/value";
 import type { Lower, Row, Diag } from "../common.ts";
 
@@ -33,11 +31,9 @@ export function toValue(j: any): Value {
 
 export const wasmPath = new URL("../wasm-core/target/wasm32-wasip1/release/gram_frame_wasm.wasm", import.meta.url);
 
-export async function load(bytes: Uint8Array = readFileSync(wasmPath)): Promise<{ lower: Lower; raw: (text: string) => string }> {
-  const wasi = new WASI({ version: "preview1" });
-  const { instance } = await WebAssembly.instantiate(bytes, wasi.getImportObject() as WebAssembly.Imports);
-  wasi.initialize(instance as any);
-  const x = instance.exports as unknown as Exports;
+type Api = { lower: Lower; raw: (text: string) => string };
+
+function wrap(x: Exports): Api {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   const raw = (text: string): string => {
@@ -57,4 +53,23 @@ export async function load(bytes: Uint8Array = readFileSync(wasmPath)): Promise<
     return { rows, diags: j.diags as Diag[] };
   };
   return { lower, raw };
+}
+
+export async function load(bytes?: Uint8Array): Promise<Api> {
+  const { readFileSync } = await import("node:fs");
+  const { WASI } = await import("node:wasi");
+  const wasi = new WASI({ version: "preview1" });
+  const { instance } = await WebAssembly.instantiate(bytes ?? readFileSync(wasmPath), wasi.getImportObject() as WebAssembly.Imports);
+  wasi.initialize(instance as any);
+  return wrap(instance.exports as unknown as Exports);
+}
+
+/** In a browser: the eight WASI functions the module imports, written out (`wasi-shim.ts`), no other dependency. */
+export async function loadWeb(url: string): Promise<Api> {
+  const { wasiImports } = await import("./wasi-shim.ts");
+  let memory: WebAssembly.Memory;
+  const { instance } = await WebAssembly.instantiateStreaming(fetch(url), wasiImports(() => memory));
+  memory = (instance.exports as any).memory;
+  (instance.exports as any)._initialize?.();
+  return wrap(instance.exports as unknown as Exports);
 }

@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>SPIKE-004 browser run</title>
+<script type="importmap">
+{ "imports": {
+  "@gram-data/value": "/node_modules/@gram-data/value/dist/index.js",
+  "web-tree-sitter": "/node_modules/web-tree-sitter/tree-sitter.js"
+} }
+</script>
+<script type="module">
+import { io, runCase, readRows, mapEntries } from "/runner-core.ts";
+import * as wasm from "/producers/wasm.ts";
+import * as port from "/producers/port.ts";
+
+const files = await (await fetch("/corpus.json")).json();
+io.read = (p) => { const k = p.replace(/^\/+/, ""); if (!(k in files)) throw new Error("no file " + k); return files[k]; };
+const cases = [...new Set(Object.keys(files).filter((k) => k.endsWith("/input.gram")).map((k) => k.slice(0, -"/input.gram".length)))];
+
+function document(target) {
+  const out = []; let size = 0;
+  for (let i = 0; size < target; i += 2) {
+    const line = `(p${i}:Person {name: "n${i}", age: ${20 + (i % 50)}, tags: ["a", "b"]})\n(p${i})-[:KNOWS {since: 2020, w: 1.5}]->(p${i + 1}:Person)\n`;
+    out.push(line); size += line.length;
+  }
+  return out.join("");
+}
+const med = (f, d, n) => { f(d); const ts = []; for (let i = 0; i < n; i++) { const t = performance.now(); f(d); ts.push(performance.now() - t); } return ts.sort((a, b) => a - b)[n >> 1]; };
+
+const result = { cases: cases.length, candidates: {} };
+const t0 = performance.now();
+const [A, B] = [await port.loadWeb("/vendor"), await wasm.loadWeb("/vendor/gram_frame_wasm.wasm")];
+result.initMs = { both: performance.now() - t0 };
+for (const [name, api] of [["A (native port)", A], ["B (wasm core)", B]]) {
+  const skips = new Map();
+  for (const r of readRows(api.lower, "tests/skips.gram", []).slice(1)) { const p = mapEntries(r.props); skips.set(p.get("case").value, 1); }
+  const counts = {}; const fails = [];
+  for (const d of cases) {
+    let status, msg;
+    try { [status, msg] = runCase(api.lower, d); } catch (e) { status = "crash"; msg = [String(e)]; }
+    const n = d.split("/").pop();
+    if (skips.has(n)) status = status !== "pass" ? "skipped" : "unexpected-pass";
+    counts[status] = (counts[status] ?? 0) + 1;
+    if (status !== "pass" && status !== "skipped") fails.push([n, status, msg.slice(0, 2)]);
+  }
+  const bench = {};
+  for (const [target, n] of [[1000, 100], [50000, 100], [1000000, 5]]) {
+    const doc = document(target);
+    bench[target] = { ms: med(api.lower, doc, n), ...(api.raw ? { moduleOnlyMs: med(api.raw, doc, n) } : {}) };
+  }
+  result.candidates[name] = { counts, fails, bench };
+}
+window.__result = result;
+</script>

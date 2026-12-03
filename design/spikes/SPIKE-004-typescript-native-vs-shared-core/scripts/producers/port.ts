@@ -1,15 +1,11 @@
 // Candidate A: the frame lowered natively in TypeScript from web-tree-sitter and @gram-data/value.
 // A translation of SPIKE-003's Python port (see SPIKE.md, Findings: the plan's "round 0 from the ADRs alone" was not run).
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { Parser, Language, type Node } from "web-tree-sitter";
 import {
   unwrap, integer, integerFromDigits, bigInteger, decimalFromText, array, map, string, boolean, range, measurement, tagged,
   type Value, type Result,
 } from "@gram-data/value";
 import type { Lower, Row, Diag } from "../common.ts";
-
-const require = createRequire(import.meta.url);
 
 // ---------------------------------------------------------------- offsets
 // web-tree-sitter reports offsets in UTF-16 code units; diagnostics are in UTF-8 bytes.
@@ -497,12 +493,9 @@ function lineCol(src: Uint8Array, off: number): [number, number] {
   return [line, off - (line > 1 ? ls : bom) + 1];
 }
 
-export async function load(): Promise<{ lower: Lower }> {
-  await Parser.init();
-  const parser = new Parser();
-  parser.setLanguage(await Language.load(readFileSync(require.resolve("@gram-data/tree-sitter-gram/tree-sitter-gram.wasm"))));
+export function create(parser: Parser): Lower {
   const enc = new TextEncoder();
-  const lower: Lower = (src) => {
+  return (src) => {
     OFF = buildOffsets(src);
     const raw = enc.encode(src);
     const tree = parser.parse(src)!;
@@ -518,5 +511,22 @@ export async function load(): Promise<{ lower: Lower }> {
     tree.delete();
     return { rows, diags };
   };
-  return { lower };
+}
+
+export async function load(): Promise<{ lower: Lower }> {
+  const { readFileSync } = await import("node:fs");
+  const { createRequire } = await import("node:module");
+  const require = createRequire(import.meta.url);
+  await Parser.init();
+  const parser = new Parser();
+  parser.setLanguage(await Language.load(readFileSync(require.resolve("@gram-data/tree-sitter-gram/tree-sitter-gram.wasm"))));
+  return { lower: create(parser) };
+}
+
+/** In a browser: `base` is a URL prefix serving `tree-sitter.wasm` (the runtime) and `tree-sitter-gram.wasm` (the grammar). */
+export async function loadWeb(base: string): Promise<{ lower: Lower }> {
+  await Parser.init({ locateFile: (f: string) => `${base}/${f}` });
+  const parser = new Parser();
+  parser.setLanguage(await Language.load(`${base}/tree-sitter-gram.wasm`));
+  return { lower: create(parser) };
 }
