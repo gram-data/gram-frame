@@ -4,6 +4,8 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-03
+
 ### Added
 - **Provenance coverage test (`tests/provenance_coverage.rs`):** parses the conformance inputs and a set of extra shapes with `tree-sitter-gram`, and fails when a token a text-editing tool needs to locate (identifier, label and separator, property key, separator and value, array element, tag, arrow, header record, doc comment, multi-line string) is missing from `Provenance`. Known gap: the arrow token of a relationship that restates an earlier one is not recorded.
 - **Provenance in the conformance corpus (`ADR-005` 2.6):** a case may carry `provenance.gram`, the expected rows, properties, array elements, map entries and multi-line strings of its input, and the runner compares it. `conformance/provenance/` adds 14 cases (arrow forms, paths, bracket members, tag spans, map entries, mentions, header records, quoted names, byte order mark, strings in a dropped element). A native implementation in another language can now be checked against the same provenance.
