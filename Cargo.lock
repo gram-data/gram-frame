@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "gram-frame"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "gram-value",
  "tree-sitter",
@@ -155,7 +155,7 @@ dependencies = [
 
 [[package]]
 name = "gram-frame-cli"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "clap",
  "gram-diagnostics",

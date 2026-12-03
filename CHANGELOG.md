@@ -2,7 +2,7 @@
 
 All notable changes to `gram-frame` are documented here.
 
-## [Unreleased]
+## [0.1.6] - 2026-12-03
 
 ### Added
 - **`RowProvenance.mentions` (`ADR-004`, issue #8):** the span of every appearance of a row's identifier that resolved to the row (definition, an identifier-only `(a)` before or after it, endpoint and member references, restating arrows), so a reader can see an earlier bare mention that the frame merges into one row. Dropped duplicates are not listed.
