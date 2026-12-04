@@ -1,7 +1,7 @@
 ---
 id: ADR-010
 title: Limits on Nesting, Text and Size
-status: proposed
+status: accepted
 rfcs: [RFC-003]
 created: 2026-12-04
 ---
@@ -81,7 +81,7 @@ A chain with many hops is not limited. Its quadratic time is a performance defec
 - **No limit, with documentation.** Rejected: the failure is a process abort in the shared core and an exception in a port, so the same document gets host-dependent results that no case can pin; and a document within a few thousand levels already takes seconds because of the quadratic time.
 - **Make the lowering iterative so any depth works.** Rejected: it removes the stack overflow but not the quadratic time, memory still bounds the depth, and a native port in a language with a recursion limit still cannot follow it, so the corpus would again be unable to say what is correct. It also changes much of the lowering for documents no one writes.
 - **A limit of 1,000.** Rejected: 1,000 levels fail on a 512 KB stack and pass on 1 MB with little to spare, which is the default WebAssembly stack and larger than many worker threads allow. 256 passes on 512 KB. A higher limit costs a host with a small stack its safety in return for documents nobody has written.
-- **A lower limit, such as 128 or 64.** Not adopted: it would be safe on every stack measured, and idiomatic gram would never reach it. The reason against is only that nothing yet shows where real documents stop, and 256 costs nothing on a 512 KB stack. If real use shows nothing near 128, it is the easier value to defend, and the constant in 2.1 allows the change before documents depend on 256.
+- **A lower limit, such as 128 or 64.** Not adopted: it would be safe on every stack measured, and idiomatic gram is unlikely to reach it. The reason against is only that nothing yet shows where real documents stop, and 256 costs nothing on a 512 KB stack. If real use shows nothing near 128, it is the easier value to defend, and the constant in 2.1 allows the change before documents depend on 256.
 - **A limit set per call.** Rejected for now: the corpus can pin only one default, every binding would carry the option and the contract in ADR-008 2.2 would grow, and the constant already makes the default easy to move. An option is added when a user needs a document the default refuses.
 - **Reject the whole document with an error and no frame.** Rejected: ADR-003 2.3 has the library always emit a partial frame and every diagnostic; a too-deep pattern is dropped like any other bad element.
 - **Replace ill-formed text with U+FFFD and report a diagnostic.** Rejected: the replaced text is not the caller's text, so a diagnostic's span would not point into it, and an identifier containing the replacement character would be a different identifier.
