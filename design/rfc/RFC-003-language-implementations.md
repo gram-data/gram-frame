@@ -3,7 +3,7 @@ id: RFC-003
 title: Implementations in Other Languages
 status: review
 created: 2026-12-03
-adrs: []
+adrs: [ADR-008]
 ---
 
 # RFC-003: Implementations in Other Languages
@@ -185,4 +185,4 @@ The next three questions are settled by RFC-002 or by the later RFCs named in th
 
 ## 8. ADRs
 
-_(populated automatically as `/adr-create` links ADRs to this RFC)_
+- ADR-008: Strategy for Implementations in Other Languages
