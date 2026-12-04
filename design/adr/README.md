@@ -64,3 +64,4 @@ front-matter, no matching body section:
 | [ADR-006](ADR-006-command-line-tool.md) | A Command-Line Tool for Checking and Inspecting Frames | accepted | RFC-001 |
 | [ADR-007](ADR-007-consumer-profiles.md) | Consumer Profiles and Policy Evaluation | accepted | RFC-001 |
 | [ADR-008](ADR-008-implementation-strategy.md) | Strategy for Implementations in Other Languages | accepted | RFC-003 |
+| [ADR-009](ADR-009-differential-set-and-corpus-growth.md) | A Shared Differential Document Set and How the Corpus Grows From It | proposed | RFC-003 |
