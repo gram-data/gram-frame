@@ -1,7 +1,7 @@
 ---
 id: RFC-003
 title: Implementations in Other Languages
-status: review
+status: accepted
 created: 2026-12-03
 adrs: [ADR-008, ADR-009, ADR-010]
 ---
