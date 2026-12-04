@@ -58,7 +58,7 @@ A port that has not run the differential declares only that it passes the corpus
 
 ### 2.6 Supported nesting depth
 
-A shared-core artifact returns a correct frame for a document nested up to 1,000 levels. Beyond that its behavior is unspecified until a limit is defined for the frame itself (RFC-003 7.17), and the artifact's documentation says input beyond 1,000 levels may fail. A native port states the greatest nesting it supports and what it does beyond it, which must be an error the host can catch; a Python port is bounded by the interpreter's recursion limit, and the prototype's failed at 2,000 levels.
+A shared-core artifact returns a correct frame for a document nested up to 1,000 levels. Beyond that the frame reports `nesting-too-deep` and drops the pattern (ADR-010 2.1). A native port states the greatest nesting it supports and what it does beyond it, which must be an error the host can catch; a Python port is bounded by the interpreter's recursion limit, and the prototype's failed at 2,000 levels.
 
 ### 2.7 What each release declares
 

@@ -3,7 +3,7 @@ id: RFC-003
 title: Implementations in Other Languages
 status: review
 created: 2026-12-03
-adrs: [ADR-008, ADR-009]
+adrs: [ADR-008, ADR-009, ADR-010]
 ---
 
 # RFC-003: Implementations in Other Languages
@@ -187,3 +187,4 @@ The next three questions are settled by RFC-002 or by the later RFCs named in th
 
 - ADR-008: Strategy for Implementations in Other Languages
 - ADR-009: A Shared Differential Document Set and How the Corpus Grows From It
+- ADR-010: Limits on Nesting, Text and Size
