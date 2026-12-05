@@ -1,0 +1,1 @@
+(case:Case {name: "A hop that is dropped takes the node definitions written in it, and the hop that needs one is dropped too", features: [path]})
