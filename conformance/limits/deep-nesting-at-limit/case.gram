@@ -1,0 +1,1 @@
+(case:Case {name: "A pattern at the maximum nesting depth of 256 lowers normally", features: [deep-nesting, subject-pattern]})

@@ -4,6 +4,11 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+### Added
+- **Nesting limit (`ADR-010`):** a pattern nested more than `MAX_NESTING_DEPTH` (256) levels deep is reported with the new error code `nesting-too-deep` and dropped, with every element that contains it. A pattern directly in the document has depth 1, a member of a bracket or the pattern an annotation applies to is one level deeper than its container, and the hops and endpoints of a relationship chain share the chain's depth. The check is an explicit-stack walk of the syntax tree before lowering, so a document nested tens of thousands of levels deep, which overflowed the stack of a host with less than 8 MB, is now refused quickly instead. A document within the limit lowers as before.
+- **Corpus topic `limits`:** `deep-nesting-at-limit` and `deep-nesting-over-limit`, with the new feature `deep-nesting` and the code `nesting-too-deep` in the vocabulary. Ports whose host cannot nest 256 levels report them as not applicable.
+- `tests/limits.rs`, including a gate that a document at the limit lowers on a 1 MB stack (it runs in release mode; CI runs `cargo test --release --test limits`).
+
 ## [0.1.7] - 2026-12-03
 
 ### Added

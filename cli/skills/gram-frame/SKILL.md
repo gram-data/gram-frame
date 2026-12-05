@@ -54,6 +54,7 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 | `unresolved-reference` | warning | Define the element with its labels or properties, such as `(b:Label)`, or fix the spelling; an implicit element was created. |
 | `endpoint-conflict` | error | Repeat the arrow with its original endpoints, or give it a new identifier. |
 | `containment-cycle` | error | Remove a member so no element contains itself. |
+| `nesting-too-deep` | error | A pattern is nested more than 256 levels deep. Flatten the document: write a tree with relationships, a sequence as a literal list, or define inner elements at the top level and refer to them by identifier. The pattern and every element that contains it are dropped. |
 
 ## Inspect the frame
 

@@ -51,6 +51,7 @@ The `message` says what is wrong and the `help` says how to fix it; a message th
 | `containment-cycle` | error | A row contains itself through its members. |
 | `invalid-value` | error | A property value that `gram-value` rejects, such as a tagged string whose tag is `true` or `false`. The subject produces no row, like `duplicate-key`. |
 | `unresolved-reference` | warning | A node reference has no definition and an implicit node was created. |
+| `nesting-too-deep` | error | A pattern is nested more than 256 levels deep (added by ADR-010 2.2). The pattern produces no row and takes every element that contains it. |
 
 `duplicate-key` and `invalid-value` apply to the header record as to any other record. The frame row keeps the entries that were valid.
 

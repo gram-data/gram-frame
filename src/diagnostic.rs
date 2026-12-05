@@ -34,6 +34,8 @@ pub enum Code {
     UnresolvedReference,
     /// A property value that `gram-value` rejects (an invalid tag, a malformed range, ...).
     InvalidValue,
+    /// A pattern is nested more than [`MAX_NESTING_DEPTH`](crate::MAX_NESTING_DEPTH) levels deep (ADR-010).
+    NestingTooDeep,
 }
 
 impl Code {
@@ -49,6 +51,7 @@ impl Code {
             Code::EndpointConflict => "endpoint-conflict",
             Code::UnresolvedReference => "unresolved-reference",
             Code::InvalidValue => "invalid-value",
+            Code::NestingTooDeep => "nesting-too-deep",
         }
     }
 
