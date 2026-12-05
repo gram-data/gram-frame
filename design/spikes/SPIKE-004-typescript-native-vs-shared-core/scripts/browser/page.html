@@ -45,7 +45,7 @@ for (const [name, api] of [["A (native port)", A], ["B (wasm core)", B]]) {
   const bench = {};
   for (const [target, n] of [[1000, 100], [50000, 100], [1000000, 5]]) {
     const doc = document(target);
-    bench[target] = { ms: med(api.lower, doc, n), ...(api.raw ? { moduleOnlyMs: med(api.raw, doc, n) } : {}) };
+    bench[target] = { ms: med(api.lower, doc, n), ...(api.raw ? { callAndJsonMs: med(api.raw, doc, n) } : {}) };
   }
   result.candidates[name] = { counts, fails, bench };
 }

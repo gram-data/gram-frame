@@ -20,10 +20,11 @@ for (const f of process.argv.slice(2)) {
     total++;
     const a = core(doc);
     const isValid = !a.diags.some((d) => d[1] === "error");
-    let b: Lowered;
-    try { b = native(doc); } catch (e) { crashes++; if (shown.length < 3) shown.push(`crash ${e}\n${doc}`); continue; }
     if (isValid) valid++;
-    if (!same(a, b)) {
+    let b: Lowered | null = null;
+    try { b = native(doc); } catch (e) { crashes++; if (shown.length < 3) shown.push(`crash ${e}\n${doc}`); }
+    // a crash is a difference, counted in the group the reference puts the document in
+    if (b === null || !same(a, b)) {
       if (isValid) validBad++; else errBad++;
       if (isValid && shown.length < 5) shown.push(`VALID DIFF\n${doc}`);
     }

@@ -20,7 +20,7 @@ const med = (f: (d: string) => unknown, d: string, n: number) => {
 };
 if (process.argv[1]?.endsWith("bench.ts")) {
   const [{ lower: core, raw }, { lower: native }] = [await wasm.load(), await port.load()];
-  console.log("size    rows | B total ms | B module-only ms | A ms | A/B");
+  console.log("size    rows | B total ms | B call+JSON text ms | A ms | A/B");
   for (const [target, n] of [[1_000, 100], [50_000, 100], [1_000_000, 5]] as const) {
     const d = document(target);
     const rows = core(d).rows.length;

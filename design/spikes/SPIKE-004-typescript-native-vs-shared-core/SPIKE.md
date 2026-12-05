@@ -32,14 +32,14 @@ Everything is built under `scripts/` in this directory. Nothing under `src/` cha
 | M2 | Lines of code | Non-blank, non-comment lines, split into values, lowering and glue |
 | M3 | Rules found only in the Rust source | Count of times `src/lower.rs` or `src/value.rs` had to be read; the Rust library as an oracle (running it, not reading it) is counted in M7 |
 | M4 | Build, install and size | Build prerequisites and steps from a clean machine; `npm install` steps from an empty directory; size of every shipped artifact raw and gzipped; for A the install step of `web-tree-sitter` plus grammar |
-| M5 | Lowering time | Median over 100 runs (5 for 1 MB) for generated valid documents of 1 KB, 50 KB and 1 MB, in Node for A and B, and in Chromium for A and B; for B the time with marshalling included and the time inside the module alone |
+| M5 | Lowering time | Median over 100 runs (5 for 1 MB) for generated valid documents of 1 KB, 50 KB and 1 MB, in Node for A and B, and in Chromium for A and B; for B the total time (call, JSON text, JSON parse and value construction) and the time of the call and the JSON text alone, which still includes encoding the input, copying it into the module, serializing the frame to JSON and decoding the result |
 | M6 | Faults | Three seeded faults, each in a separate process: a lone surrogate in a string, a document of 50,000 nested brackets, and a document that needs more memory than the module may hold; recorded as an example per candidate |
 | M7 | Differential | The 9,000 random documents of SPIKE-003 (generator output, saved to a file so both spikes use the same documents), compared by frame and by diagnostic code and span against the Rust library: the share that differ among documents the library accepts and among those it rejects, for A round 0, A round 1 and B |
 
 ### 2.3 Thresholds, fixed before the first run
 
 - **A is viable** if it passes 100% of cases in Node and in Chromium (M1), differs on 0 documents the Rust library accepts (M7), and is within 5 times B's time at 50 KB in Node (M5).
-- **B is viable** if it passes 100% of cases in Node and in Chromium (M1), the module is at most 5 MB raw and 2 MB gzipped (M4), it needs no native install step on Linux x86_64, and its lowering time at 50 KB in Node with marshalling is at most 100 ms (M5). The build prerequisites (M4) are reported, not scored.
+- **B is viable** if it passes 100% of cases in Node and in Chromium (M1), the module is at most 5 MB raw and 2 MB gzipped (M4), it needs no native install step on Linux x86_64, and its total lowering time at 50 KB in Node is at most 100 ms (M5). The build prerequisites (M4) are reported, not scored.
 - **C is viable** if a prebuilt addon installs without a compiler on Linux x86_64 and passes 100% of cases in Node; it is Node only by construction, so it cannot make "TypeScript means also the browser" true.
 - **Decision:**
   - B viable: TypeScript can mean Node and browser from one artifact; shared core first (RFC-003 5.4), with A's lines as the price of a port.
@@ -86,11 +86,11 @@ Scripts: `scripts/runner.ts` (corpus, Node), `browser/` (corpus and timing, Chro
 | M3 reads of the Rust source | 0 (translated from the Python port, so not a discovery measure) | not applicable |
 | M4 shipped size, raw / gzip | `web-tree-sitter` 204 KB wasm + 152 KB JS (80 + 31 KB gz); grammar 25 KB (8 KB gz); value package 54 KB JS (14 KB gz); the port's own code is small | one module, 365 KB (145 KB gz) |
 | M4 build and install | `npm install` only | Rust, the `wasm32-wasip1` target, `wasi-libc` headers on the C include path (the bare `wasm32-unknown-unknown` target fails: the grammar's C code includes `stdlib.h`); 13 s build; at run time Node prints an experimental-WASI warning, a browser needs the 21-line shim |
-| M5 50 KB, Node | 51.4 ms (1.3 times B) | 40.8 ms with marshalling; 33.8 ms inside the module |
+| M5 50 KB, Node | 51.4 ms (1.3 times B) | 40.8 ms total; 33.8 ms for the call and JSON text |
 | M5 1 KB / 1 MB, Node | 1.09 ms / 1,138 ms | 1.01 ms / 849 ms |
-| M5 50 KB, Chromium | 33.8 ms | 32.5 ms (29.3 ms in the module) |
+| M5 50 KB, Chromium | 33.8 ms | 32.5 ms (29.3 ms for the call and JSON text) |
 
-Marshalling the frame as JSON and building values on the JavaScript side costs 15% of B's time at 50 KB; the 11 to 25 times of `gram-value` SPIKE-002 was for crossing the boundary once per value and does not carry over to once per document.
+Parsing the JSON and building values on the JavaScript side costs 15% of B's total time at 50 KB (the rest, including the module's own work, encoding and JSON serialization, is not separated); the 11 to 25 times of `gram-value` SPIKE-002 was for crossing the boundary once per value and does not carry over to once per document.
 
 ### 5.3 Differential (M7)
 
@@ -101,7 +101,7 @@ Over 12,000 documents (four seeds) with the core as oracle:
 | Accepted by the core with no error | 1,901 | **0** |
 | With at least one error | 10,099 | 2,226 (**22.0%**) |
 
-A fifth file of 3,000 truncated documents gave 482 valid with 0 differing and 21.3% of the rest. These are the same counts as SPIKE-003's Python port gave on the same documents, and the Python and WebAssembly cores agree with each other. Five hand-written documents with accented letters, CJK, emoji, a byte-order mark and CRLF agree on codes, spans, lines and columns once offsets are converted: `web-tree-sitter` reports UTF-16 code units and the frame needs UTF-8 bytes, so the port keeps a table from one to the other. The only difference found is help text, which the corpus does not compare (ADR-003 2.1) and which is plainer in the port.
+A fifth file of 3,000 truncated documents gave 467 valid with 0 differing and 21.3% of the 2,533 with errors (rerun after fixing the exporter, which had dropped the truncation flag, so the earlier count of 482 came from untruncated documents). These are the same counts as SPIKE-003's Python port gave on the same documents, and the Python and WebAssembly cores agree with each other. Five hand-written documents with accented letters, CJK, emoji, a byte-order mark and CRLF agree on codes, spans, lines and columns once offsets are converted: `web-tree-sitter` reports UTF-16 code units and the frame needs UTF-8 bytes, so the port keeps a table from one to the other. The only difference found is help text, which the corpus does not compare (ADR-003 2.1) and which is plainer in the port.
 
 ### 5.4 Faults and limits (M6)
 
@@ -114,7 +114,7 @@ A fifth file of 3,000 truncated documents gave 482 valid with 0 differing and 21
 ### 6.1 Against the thresholds of 2.3
 
 - **A (native port): viable.** 100% of cases in Node and Chromium; 0 of 1,901 valid documents differ; 1.3 times B's time at 50 KB (within 5). This holds for a port that has SPIKE-003's rules; the round 0 figure was not measured.
-- **B (WebAssembly core): viable.** 100% of cases in Node and Chromium; 365 KB raw and 145 KB gzipped (limits 5 MB and 2 MB); no native install step; 40.8 ms at 50 KB with marshalling (limit 100 ms). Reported, not scored: build prerequisites (`wasi-libc` headers), Node's experimental WASI, and a 21-line shim in browsers.
+- **B (WebAssembly core): viable.** 100% of cases in Node and Chromium; 365 KB raw and 145 KB gzipped (limits 5 MB and 2 MB); no native install step; 40.8 ms total at 50 KB (limit 100 ms). Reported, not scored: build prerequisites (`wasi-libc` headers), Node's experimental WASI, and a 21-line shim in browsers.
 - **C: not measured.**
 - **Decision by 2.3:** B viable, so TypeScript can mean Node and browser from one artifact, and the shared core is first for TypeScript as for Python (RFC-003 5.4), with A's 481 lines as the price of a port.
 

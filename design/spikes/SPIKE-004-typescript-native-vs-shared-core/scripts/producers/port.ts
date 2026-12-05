@@ -42,6 +42,8 @@ function unescape(s: string, quote: string): string {
 }
 const text = (n: Node) => n.text;
 const field = (n: Node, f: string) => n.childForFieldName(f);
+// comment and doc_comment are both grammar extras; neither is ever a member or a value
+const isExtra = (c: Node) => c.type === "comment" || c.type === "doc_comment";
 const children = (n: Node) => n.namedChildren.filter((c): c is Node => c !== null);
 function content(n: Node): string { const c = field(n, "content"); return c ? text(c) : ""; }
 function stringOf(n: Node): string { const full = text(n); return full.startsWith("```") ? content(n) : unescape(content(n), full[0]!); }
@@ -90,7 +92,7 @@ function lowerValue(n: Node, errs: Err[]): Value {
     const lo = field(n, "lower"), hi = field(n, "upper");
     return check(range(lo ? number(lo) : undefined, hi ? number(hi) : undefined), n);
   }
-  if (k === "array") return array(children(n).filter((c) => c.type !== "comment").map((c) => lowerValue(c, errs)));
+  if (k === "array") return array(children(n).filter((c) => !isExtra(c)).map((c) => lowerValue(c, errs)));
   if (k === "map") return lowerEntries(children(n).filter((c) => c.type === "map_entry"), errs);
   throw new ValueErr(n, `unexpected value node ${k}`);
 }
@@ -256,7 +258,7 @@ class Lowerer {
     if (!this.register(item, sb(n), eb(n))) { this.discard(elements); return null; }
     if (elements) {
       for (const c of children(elements)) {
-        if (c.type === "comment") continue;
+        if (isExtra(c)) continue;
         if (c.type === "pattern_reference") {
           const r = new Ref(identifier(c)!, sb(c), eb(c), true, [item]);
           this.refs.push(r);
