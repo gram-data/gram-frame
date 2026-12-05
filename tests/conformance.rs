@@ -344,7 +344,9 @@ fn load_cases(problems: &mut Vec<String>) -> Vec<Case> {
         problems.push(format!("conformance/GRAMMAR_VERSION is {:?}, the runner pins {GRAMMAR_VERSION}", version.trim()));
     }
 
-    let mut topics: Vec<PathBuf> = fs::read_dir(&corpus).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    // `differential/` holds the shared document set (ADR-009), not cases.
+    let mut topics: Vec<PathBuf> =
+        fs::read_dir(&corpus).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir() && p.file_name().is_some_and(|n| n != "differential")).collect();
     topics.sort();
 
     let mut cases = Vec::new();
