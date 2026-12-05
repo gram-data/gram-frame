@@ -150,7 +150,7 @@ SPIKE-004 built a native port and a WebAssembly build of the Rust library, ran b
 
 7.3. **How much work is a native port?** Partly answered: 527 lines in Python (5.6) and 481 in TypeScript (5.7, translated from the Python one, so its first-pass failures were not measured). Open: Go and Swift, and the work to match the partial frame under errors, which neither time-box finished.
 
-7.4. **Where does each implementation live and who owns it?** This repository, a repository per language, or the language's own organisation. The answer shapes 7.2 and 7.5. Settled by ADR-011 2.1: this repository, under `bindings/<language>/`, outside the Cargo workspace.
+7.4. **Where does each implementation live and who owns it?** This repository, a repository per language, or the language's own organisation. The answer shapes 7.2 and 7.5. Partly settled by ADR-011 2.1 for the first two bindings: they live in this repository, under `bindings/<language>/`, outside the Cargo workspace. Open: where a native port lives, and where bindings for later languages live.
 
 7.5. **How are releases coordinated?** One version across languages, or independent versions with a stated compatibility. A rule change needs a way to be announced to every implementation at once. Settled by ADR-011 2.3: one version and one tag for the crates, the wheel and the npm package.
 

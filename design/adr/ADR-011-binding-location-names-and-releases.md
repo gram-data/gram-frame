@@ -48,7 +48,7 @@ The pattern is the one `gram-value` uses: the hyphenated name on PyPI and crates
 
 ### 2.3 One version, one tag
 
-The library crate, `gram-frame-cli`, the wheel and the npm package carry the same version, and `release.yml` checks the tag against all four manifests (the two `Cargo.toml` files it checks now, `bindings/python/Cargo.toml` and `bindings/wasm/package.json`). One tag publishes everything. A rule change in the library therefore reaches every language in one release, which is the property ADR-008 2.1 is chosen for. A release of the library that changes nothing a binding exposes still republishes the binding, so the numbers never drift.
+The library crate, `gram-frame-cli`, the wheel and the npm package carry the same version, and `release.yml` checks the tag against all four manifests (the two `Cargo.toml` files it checks now, `bindings/python/Cargo.toml` and `bindings/wasm/package.json`). The Python distribution takes its version from `bindings/python/Cargo.toml`: its `pyproject.toml` declares `dynamic = ["version"]` and no static `version` (maturin, the build tool, then reads the Cargo version; the spike's static `version = "0.0.0"` would otherwise win, and the check would pass while the wheel kept an older number). One tag publishes everything. A rule change in the library therefore reaches every language in one release, which is the property ADR-008 2.1 is chosen for. A release of the library that changes nothing a binding exposes still republishes the binding, so the numbers never drift.
 
 Each release states, in its `CHANGELOG.md` entry and in each package's README, the three declarations ADR-008 2.7 requires: the corpus version, the fidelity level and the layers shipped. The corpus has no version of its own; it lives in this repository and every artifact is built from the release tag, so a release's corpus version is its own version, and the declaration says that `conformance/` at tag `vX.Y.Z` was run. The pre-1.0 policy of `RELEASING.md` applies to the packages too.
 
@@ -71,7 +71,11 @@ The owner of the repository cuts every release, as now.
 
 ### 2.6 Publishing
 
-The `release` job order is: `verify`, then the existing crates and binaries, then the wheels and the package, each published by trusted publishing under the `release` environment. Each publish step skips a version that is already on its registry, as the crates.io steps do, so a release that failed at one registry is completed by re-running the workflow. The `verify` job's list of required CI jobs (now `rust` and `corpus`) gains the two binding jobs, named `python` and `wasm`.
+The `release` job order is: `verify`, then the existing crates and binaries, then the wheels and the package, each published by trusted publishing under the `release` environment. A re-run of the whole workflow must be safe at every step:
+
+- **crates.io and npm** skip a version that is already published, as the crates.io steps do now, because a version there is published as a unit.
+- **PyPI** skips existing files one by one (the `skip-existing` option of the publishing action), because the version exists as soon as the first of the five wheels and the source distribution arrives, and a failure after that leaves files missing; skipping the whole version would leave the release incomplete.
+- **The GitHub Release** is created only if it does not exist, and its assets are uploaded with overwrite. The existing `github-release` job runs `gh release create` unconditionally, so a re-run after any later failure would fail at the start and block every publisher after it; the job is changed in the same pull request that adds the bindings. The `verify` job's list of required CI jobs (now `rust` and `corpus`) gains the two binding jobs, named `python` and `wasm`.
 
 The registry setup is the owner's, done when the first release is prepared:
 
@@ -90,7 +94,7 @@ The registry setup is the owner's, done when the first release is prepared:
 ## 4. Consequences
 
 - Neither registry name is reserved by the decision; another party could take `gram-frame` or `@gram-data/frame` before the first release. The owner can publish a placeholder or the first version early.
-- A release always publishes five artifact families (crates, binaries, wheels, source distribution, npm package), so a failure in any of them leaves the release partly published. The skip-if-published steps (2.6) make the re-run safe; they do not make the release atomic.
+- A release always publishes five artifact families (crates, binaries, wheels, source distribution, npm package), so a failure in any of them leaves the release partly published. The idempotent steps (2.6) make the re-run safe; they do not make the release atomic.
 - Continuous integration for the bindings (wheel builds on five runners; a browser) takes longer than the current jobs, and the Python matrix is only fully exercised on a tag. A platform-specific failure surfaces at release time.
 - Linux wheels for the musl C library (`musllinux`), Windows on arm64, and a Python version above those the matrix covers at release time are not decided; RFC-003 7.1 stays open for them. So does the range of Node versions supported, given that Node's WASI support is experimental (ADR-008 4).
 - The repository gains toolchains beyond Rust: Python with `maturin` (the build tool for PyO3 packages), and Node. Contributors who do not work on bindings are not affected, because the bindings are outside the workspace.
