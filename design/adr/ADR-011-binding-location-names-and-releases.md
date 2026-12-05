@@ -1,7 +1,7 @@
 ---
 id: ADR-011
 title: Where Bindings Live, What They Are Called, and How They Are Released
-status: proposed
+status: accepted
 rfcs: [RFC-003]
 created: 2026-12-05
 ---
@@ -31,7 +31,9 @@ The decision settles RFC-003 7.4 and 7.5 and part of 7.1.
 | `bindings/python/` | The PyO3 crate, `pyproject.toml`, the Python tests and the corpus runner |
 | `bindings/wasm/` | The WebAssembly crate, the JavaScript glue and WASI shim, `package.json`, the TypeScript tests and the corpus runner |
 
-Each is a separate Cargo project with its own `Cargo.lock` and a path dependency on the library (`gram-frame = { path = "../.." }`). The root `Cargo.toml` lists both under `workspace.exclude` (Cargo otherwise refuses a package inside the workspace directory that is not a member) and adds `bindings/` to the library's package `exclude` list, so neither reaches crates.io inside the library crate. The `rust` and `corpus` jobs are unchanged.
+Each is a separate Cargo project with its own `Cargo.lock` and a path dependency on the library (`gram-frame = { path = "../.." }`). Each `Cargo.toml` declares an empty `[workspace]` table, as the spike crates did, which makes it its own workspace root, so the root workspace does not change. The library's package `exclude` list gains `bindings/`, so neither binding reaches crates.io inside the library crate. The `rust` and `corpus` jobs are unchanged.
+
+A native port (ADR-008 2.5) is outside this decision; its location is chosen when one is written.
 
 A binding's runner reads the corpus at `conformance/` in the same checkout; the packages do not ship it. Each binding has its own CI job, which builds the artifact, runs the corpus in the host (ADR-008 2.4) and the differential set (ADR-009 2.3).
 
@@ -48,28 +50,28 @@ The pattern is the one `gram-value` uses: the hyphenated name on PyPI and crates
 
 The library crate, `gram-frame-cli`, the wheel and the npm package carry the same version, and `release.yml` checks the tag against all four manifests (the two `Cargo.toml` files it checks now, `bindings/python/Cargo.toml` and `bindings/wasm/package.json`). One tag publishes everything. A rule change in the library therefore reaches every language in one release, which is the property ADR-008 2.1 is chosen for. A release of the library that changes nothing a binding exposes still republishes the binding, so the numbers never drift.
 
-Each release states, in its `CHANGELOG.md` entry and in each package's README, the three declarations ADR-008 2.7 requires: the corpus version, the fidelity level and the layers shipped. The pre-1.0 policy of `RELEASING.md` applies to the packages too.
+Each release states, in its `CHANGELOG.md` entry and in each package's README, the three declarations ADR-008 2.7 requires: the corpus version, the fidelity level and the layers shipped. The corpus has no version of its own; it lives in this repository and every artifact is built from the release tag, so a release's corpus version is its own version, and the declaration says that `conformance/` at tag `vX.Y.Z` was run. The pre-1.0 policy of `RELEASING.md` applies to the packages too.
 
-Dependencies on the property-value package track the range the library crate uses (`gram-value = "0.2.0"`): `gram-value>=0.2.0,<0.3` for Python, and the matching range of `@gram-data/value` for npm.
+Dependencies on the property-value package track the range the library crate uses (`gram-value = "0.2.0"`): `gram-value>=0.2.0,<0.3` for Python and `@gram-data/value` `^0.2.0` for npm (the same set of versions under the caret rule before 1.0).
 
 The owner of the repository cuts every release, as now.
 
 ### 2.4 The Python wheel
 
 - `requires-python = ">=3.10"`, the floor of `gram-value`.
-- Built against the stable ABI (`abi3-py310`, the Python interface that stays valid across interpreter versions), giving one wheel per platform instead of one per platform and interpreter. If the binding cannot use it, the fallback is one wheel per supported interpreter, and this ADR is amended.
-- Platforms follow the existing release runners: Linux x64 and arm64, macOS arm64 and Intel, Windows x64. A source distribution is published as well, so other platforms can build.
+- Built against the stable ABI (`abi3-py310`, the Python interface that stays valid across interpreter versions), giving one wheel per platform instead of one per platform and interpreter. The SPIKE-003 binding builds with `abi3-py310` without code changes (PyO3 0.25). If a later change cannot use it, the fallback is one wheel per supported interpreter, recorded in an amendment.
+- Platforms follow the existing release runners: Linux x64 and arm64, macOS arm64 and Intel, Windows x64. A source distribution is published as well, so other platforms can build; `maturin sdist` bundles the library's sources into it. A build from the source distribution on a machine without the repository is part of the first release's checks.
 - The corpus and the differential set run on every platform of the matrix in the release build, and on Linux x64 in ordinary CI.
 
 ### 2.5 The WebAssembly package
 
 - Built for `wasm32-wasip1` on `ubuntu-latest`, with `clang` and the Debian `wasi-libc` package installed (the grammar's C code needs its headers; the spike built in 13 seconds).
-- One package, with one module, serves Node and browsers (ADR-008 2.3). The first release is ES modules only, with type declarations; a CommonJS entry is added when a consumer asks for one.
+- One package, with one module, serves Node and browsers (ADR-008 2.3). It contains the `.wasm` module, the ES module glue, the WASI shim for browsers and the type declarations. The module and the wheels are built in CI and are not committed. The first release is ES modules only, with type declarations; a CommonJS entry is added when a consumer asks for one.
 - The corpus runs in Node and in Chromium through Playwright, as the spike did.
 
 ### 2.6 Publishing
 
-The `release` job order is: `verify`, then the existing crates and binaries, then the wheels and the package, each published by trusted publishing under the `release` environment. Each publish step skips a version that is already on its registry, as the crates.io steps do, so a release that failed at one registry is completed by re-running the workflow. The `verify` job's list of required CI jobs gains the binding jobs.
+The `release` job order is: `verify`, then the existing crates and binaries, then the wheels and the package, each published by trusted publishing under the `release` environment. Each publish step skips a version that is already on its registry, as the crates.io steps do, so a release that failed at one registry is completed by re-running the workflow. The `verify` job's list of required CI jobs (now `rust` and `corpus`) gains the two binding jobs, named `python` and `wasm`.
 
 The registry setup is the owner's, done when the first release is prepared:
 
