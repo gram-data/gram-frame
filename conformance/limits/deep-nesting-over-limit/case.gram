@@ -1,0 +1,1 @@
+(case:Case {name: "A pattern at depth 257 is reported and dropped with every container around it", features: [deep-nesting, subject-pattern]})

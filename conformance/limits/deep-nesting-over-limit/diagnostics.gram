@@ -1,0 +1,1 @@
+(d1:Diagnostic {code: nesting-too-deep, severity: error, span: 512..520})
