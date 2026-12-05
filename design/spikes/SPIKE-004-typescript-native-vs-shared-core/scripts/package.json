@@ -1,0 +1,10 @@
+{
+  "name": "spike-004",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@gram-data/tree-sitter-gram": "0.7.1",
+    "@gram-data/value": "0.2.0",
+    "web-tree-sitter": "0.25.1"
+  }
+}

@@ -19,7 +19,11 @@ def rec(rng):
     if r < 0.5:
         return ""
     keys = [rng.choice("xyz") for _ in range(rng.choice([0, 1, 1, 2, 3]))]
-    vals = ["1", "2.5", '"s"', "true", "[1, 2]", "{k: 1}", "{k: 1, k: 2}", "0x1F", "5kg", "1..3"]
+    vals = ["1", "2.5", '"s"', "true", "[1, 2]", "{k: 1}", "{k: 1, k: 2}", "0x1F", "5kg", "1..3",
+            # value forms added after SPIKE-004 found the octal bug: every literal form of spec/values.md section 2
+            "010", "042", "-5", "-0", "-1.5", "1.50", "9223372036854775808", "0xFFFFFFFFFFFFFFFFFF",
+            "0.10000000000000000001", "'q'", "`b`", '"a\\nb\\t\\"c\\""', "sym", "5.5kg", "-3kg", "1..2km",
+            "[1, \"x\", true]", "{a: 1, b: \"x\"}", "date`2024-01-15`", "md```\nbody\n```"]
     return " {" + ", ".join(f"{k}: {rng.choice(vals)}" for k in keys) + "}"
 
 
@@ -128,4 +132,5 @@ def main():
             print(" ", item[1])
 
 
-main()
+if __name__ == "__main__":
+    main()
