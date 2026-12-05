@@ -82,7 +82,7 @@ Each release of a binding or port names the corpus version it passed, the fideli
 - The platform and interpreter matrix for the Python wheel (macOS, Windows, other CPU architectures, each Python version) is not measured; building them is follow-up work (RFC-003 7.1).
 - Behavior the library leaves unspecified differs between artifacts and ports: a lone surrogate in a string, input beyond the supported depth, and a document large enough to exhaust memory (a 64 MB document stopped the WebAssembly core and the TypeScript port). Defining these is follow-up work (RFC-003 7.17, 7.18).
 - Help text in a port is plainer than the library's; the corpus does not compare it (ADR-003 2.1), so a port's `help` may differ.
-- The error-exact class needs a differential harness that does not exist in the repository: the generator and the exported documents live in the spike directories. Moving them into the repository, with a runner per language, is follow-up work and needs its own ADR (RFC-003 7.9, 7.16).
+- The error-exact class needs a differential harness. The generator and the shared document set are in the repository (`examples/differential_documents.rs`, `conformance/differential/`, ADR-009); a runner for each language, which compares a port with the shared-core artifact on that set, is written with each binding (RFC-003 7.9, 7.16).
 - Releases, ownership and where each binding lives are not settled here (RFC-003 7.4, 7.5); the corpus-reach question (7.2) and the chain run (7.12) are also open.
 
 ## 5. Related

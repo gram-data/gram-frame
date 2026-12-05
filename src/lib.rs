@@ -32,6 +32,6 @@ mod value;
 pub use diagnostic::{Code, Diagnostic, RelatedSpan, Severity};
 pub use frame::{Frame, Handle, Row, Violation};
 pub use graph::{classify, derive_class, GraphClass, Shape};
-pub use lower::{lower, Lowering};
+pub use lower::{lower, Lowering, MAX_NESTING_DEPTH};
 pub use profile::{Profile, ProfileContext, ProfileDiagnostic, PropertyGraph};
 pub use provenance::{Arrow, ArrowFamily, Direction, EntryProvenance, ItemProvenance, LabelSep, PropProvenance, Provenance, RowProvenance, Spelling};

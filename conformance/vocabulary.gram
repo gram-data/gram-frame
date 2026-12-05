@@ -2,9 +2,9 @@
 // every listed code and feature to appear in at least one case.
 
 // Diagnostic codes (ADR-003 2.2).
-(codes:Vocabulary {names: [syntax-error, missing-token, duplicate-definition, duplicate-key, unresolved-member, containment-cycle, endpoint-conflict, unresolved-reference, invalid-value]})
+(codes:Vocabulary {names: [syntax-error, missing-token, duplicate-definition, duplicate-key, unresolved-member, containment-cycle, endpoint-conflict, unresolved-reference, invalid-value, nesting-too-deep]})
 
 (severities:Vocabulary {names: [error, warning]})
 
 // Syntax a case's input uses. A producer that does not support a feature reports the case as not applicable.
-(features:Vocabulary {names: [annotation, path, subject-pattern, header-record, doc-comment, double-colon-label, left-arrow, undirected-arrow, bidirectional-arrow, double-arrow, squiggle-arrow]})
+(features:Vocabulary {names: [annotation, path, subject-pattern, header-record, doc-comment, double-colon-label, left-arrow, undirected-arrow, bidirectional-arrow, double-arrow, squiggle-arrow, deep-nesting]})

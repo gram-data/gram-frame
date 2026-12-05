@@ -1,0 +1,1 @@
+(case:Case {name: "A repeated key inside a pattern with a syntax error is not reported", features: [subject-pattern]})

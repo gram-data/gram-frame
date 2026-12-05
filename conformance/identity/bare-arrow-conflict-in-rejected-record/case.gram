@@ -1,0 +1,1 @@
+(case:Case {name: "A restating arrow inside a subject with a rejected record adds no endpoint-conflict", features: [subject-pattern]})

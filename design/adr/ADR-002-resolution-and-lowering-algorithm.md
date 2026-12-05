@@ -71,6 +71,17 @@ Restricting `(...)` references or arrow endpoints to 0-member `node` rows is a p
 
 Assign handles in the order given by ADR-001 and emit the table. The result is a frame together with its diagnostics, even when the diagnostics contain errors: a document with errors yields the rows that survived.
 
+### 2.5 Rules the corpus pins for documents with several problems
+
+These rules say how the steps above combine when one document has several problems. They were found by comparing two other implementations with this library on random documents (SPIKE-003, SPIKE-004) and are pinned by corpus cases (`conflicts/`, `identity/`, `paths/`, `references/`, `syntax/`).
+
+- **Property errors are found while collecting.** A repeated key or a rejected value is reported even inside an element that is dropped as a duplicate (`conflicts/repeated-key-in-dropped-duplicate`). A pattern with a syntax error is skipped as a whole before collection, so a repeated key inside it is not reported (`syntax/repeated-key-inside-syntax-error`).
+- **A rejected record makes its identifier invalid.** A later definition of that identifier is dropped with no diagnostic (`conflicts/definition-after-rejected-record`). A header entry whose map value repeats a key is rejected whole, and the other header entries stay (`conflicts/header-map-repeated-key`).
+- **Two kinds of drop, in this order.** Drops that happen while collecting (a duplicate, a rejected record) come before the comparison of a restating arrow, so such an arrow inside them adds no `endpoint-conflict` (`identity/bare-arrow-conflict-in-dropped-duplicate`, `identity/bare-arrow-conflict-in-rejected-record`). Drops caused by an unresolved member come after it, so an arrow inside such a container is still compared and reported, and the elements written in it stay in the frame (`identity/bare-arrow-conflict-in-unresolved-container`).
+- **A reference outlives a container dropped later.** A node reference collected from a definition that survives collection resolves, and warns when it has no definition, even if its container is later dropped for an unresolved member; the implicit row stays (`references/unresolved-member-keeps-reference-warning`).
+- **Chains.** The first two endpoints of a chain are written in its first hop and each later endpoint in the hop that ends at it. A hop dropped while collecting takes the node definitions written in it, and a hop that has one of them as a member is dropped by the cascade (`paths/first-hop-invalid-takes-its-endpoints`, `paths/last-hop-invalid-keeps-earlier-hops`). A node reference shared by two hops survives, and warns, while either hop does, and adds nothing when both are dropped (`paths/shared-reference-survives-one-hop`, `paths/shared-reference-silent-when-both-hops-drop`). Each hop that repeats a defined identifier reports its own `duplicate-definition` (`paths/duplicate-hops-each-reported`).
+- **A cycle is reported once.** A row listed twice among the members of a container closes one cycle, not two (`conflicts/containment-member-listed-twice`); an earlier version of the library reported it twice.
+
 ## 3. Alternatives Considered
 
 3.1. **Single pass with deferred patching of forward references.** Rejected: class and cycle checks need resolved members, so patching becomes a second pass anyway, and handle numbering would depend on when each patch happened.

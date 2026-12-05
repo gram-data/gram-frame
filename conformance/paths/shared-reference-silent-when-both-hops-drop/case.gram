@@ -1,0 +1,1 @@
+(case:Case {name: "A node reference shared by two hops that are both dropped adds no warning", features: [path]})

@@ -1,0 +1,1 @@
+(case:Case {name: "A restating arrow inside a container dropped later for an unresolved member still reports endpoint-conflict", features: [subject-pattern]})

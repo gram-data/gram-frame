@@ -20,6 +20,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo test --doc
+      # A document at the nesting limit must lower on a 1 MB stack, which only holds for release-mode frames (ADR-010 2.1).
+      - run: cargo test --release --test limits
 
   corpus:
     runs-on: ubuntu-latest

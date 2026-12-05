@@ -9,6 +9,9 @@
 //! 4. **Cascade, find cycles, derive classes.** Drop rows that depend on dropped rows, drop rows on
 //!    containment cycles, then derive classes members-first and report class conflicts.
 //! 5. **Number.** Assign handles (ADR-001 2.2) and build the table.
+//!
+//! Before step 1, an explicit-stack walk of the syntax tree finds patterns nested deeper than
+//! [`MAX_NESTING_DEPTH`] (ADR-010), so that no recursion in the steps below is deeper than the limit.
 
 use crate::diagnostic::{Code, Diagnostic, LineIndex, RelatedSpan};
 use crate::frame::{Frame, Row};
@@ -20,6 +23,12 @@ use gram_value::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use tree_sitter::{Node, Parser};
+
+/// The deepest pattern nesting the frame accepts (ADR-010 2.1). A pattern directly in the document has depth 1; a
+/// member of a bracket pattern, or the pattern an annotation applies to, is one level deeper than its container; the
+/// hops and endpoints of a relationship chain share the chain's depth. A pattern deeper than this is reported with
+/// `nesting-too-deep` and dropped with everything it contains.
+pub const MAX_NESTING_DEPTH: usize = 256;
 
 /// The result of lowering a document: the frame and every diagnostic, in diagnostic order.
 ///
@@ -47,8 +56,18 @@ pub fn lower(src: &str) -> Lowering {
     let tree = parser.parse(src, None).expect("parsing without a timeout always finishes");
     let root = tree.root_node();
 
-    let mut doc = Doc { src, lines: None, defs: Vec::new(), node_refs: Vec::new(), bare_refs: Vec::new(), header_span: None, diags: Vec::new() };
+    let mut doc = Doc {
+        src,
+        lines: None,
+        defs: Vec::new(),
+        node_refs: Vec::new(),
+        bare_refs: Vec::new(),
+        header_span: None,
+        diags: Vec::new(),
+        too_deep: HashSet::new(),
+    };
     syntax_diagnostics(&mut doc, root);
+    depth_diagnostics(&mut doc, root);
     doc.collect(root);
     let mut low = doc.finish();
     low.provenance.string_spans = multiline_strings(src, root);
@@ -283,6 +302,33 @@ struct Doc<'s> {
     /// The span of the header record, when one was written.
     header_span: Option<Range<usize>>,
     diags: Vec<Diagnostic>,
+    /// The syntax nodes of the outermost patterns beyond [`MAX_NESTING_DEPTH`]; collection does not enter them.
+    too_deep: HashSet<usize>,
+}
+
+/// Find the outermost patterns nested deeper than [`MAX_NESTING_DEPTH`], report each, and remember them so that
+/// collection treats each as an invalid subject: dropped without a row, and with every container that has it as a
+/// member (ADR-010 2.1). The walk uses an explicit stack, and does not enter a pattern once it is beyond the limit.
+fn depth_diagnostics(doc: &mut Doc<'_>, root: Node<'_>) {
+    // (node, number of enclosing brackets and annotated patterns)
+    let mut stack = vec![(root, 0usize)];
+    while let Some((n, level)) = stack.pop() {
+        let is_pattern = matches!(n.kind(), "node_pattern" | "subject_pattern" | "annotated_pattern" | "relationship_pattern");
+        if is_pattern && level + 1 > MAX_NESTING_DEPTH {
+            doc.too_deep.insert(n.id());
+            doc.report(
+                Code::NestingTooDeep,
+                n.byte_range(),
+                format!("pattern nested more than {MAX_NESTING_DEPTH} levels deep"),
+                "Flatten the document: write a tree with relationships, a sequence as a literal list, or define inner elements at the top level and refer to them by identifier.",
+            );
+            continue;
+        }
+        let inner = level + usize::from(matches!(n.kind(), "subject_pattern" | "annotated_pattern"));
+        let mut c = n.walk();
+        let children: Vec<_> = n.children(&mut c).collect();
+        stack.extend(children.into_iter().rev().map(|k| (k, inner)));
+    }
 }
 
 fn syntax_diagnostics(doc: &mut Doc<'_>, root: Node<'_>) {
@@ -390,6 +436,30 @@ impl<'s> Doc<'s> {
                 _ => {}
             }
         }
+    }
+
+    /// A pattern beyond the nesting limit, standing in its container as an invalid subject: step 2 drops it
+    /// without a diagnostic of its own (`nesting-too-deep` is reported by [`depth_diagnostics`]) and the cascade
+    /// drops the containers that have it as a member.
+    ///
+    /// Each identifier the pattern defines (an identifier with labels, a record or members) gets a dropped definition
+    /// of its own inside it, so that the identifier resolves to nothing afterwards, as for any other dropped element.
+    fn too_deep_member(&mut self, n: Node<'_>, parent: usize) -> Member {
+        let d = self.new_def(Subject::anonymous(None), n.byte_range(), RANK_CONTAINER, Some(parent), Spelling::Bracket);
+        let mut stack = vec![n];
+        while let Some(k) = stack.pop() {
+            let mut c = k.walk();
+            let children: Vec<_> = k.children(&mut c).collect();
+            let has_elements = children.iter().any(|e| e.kind() == "subject_pattern_elements");
+            if let Some(id) = k.child_by_field_name("identifier") {
+                if k.child_by_field_name("labels").is_some() || k.child_by_field_name("record").is_some() || has_elements {
+                    let s = Subject { id: Some(name_text(self.src, id)), ..Subject::anonymous(None) };
+                    self.new_def(s, k.byte_range(), RANK_CONTAINER, Some(d), Spelling::Bracket);
+                }
+            }
+            stack.extend(children);
+        }
+        Member::Def(d)
     }
 
     fn new_def(&mut self, s: Subject, span: Range<usize>, rank: u8, parent: Option<usize>, spelling: Spelling) -> usize {
@@ -600,6 +670,11 @@ impl<'s> Doc<'s> {
             if bad(e) {
                 continue;
             }
+            if self.too_deep.contains(&e.id()) {
+                let m = self.too_deep_member(e, d);
+                self.defs[d].members.push(m);
+                continue;
+            }
             let m = match e.kind() {
                 "node_pattern" => self.node(e, Some(d), false),
                 "subject_pattern" => self.bracket(e, Some(d)),
@@ -653,6 +728,11 @@ impl<'s> Doc<'s> {
         };
         let d = self.new_def(s, n.byte_range(), RANK_CONTAINER, None, Spelling::AnnotationShorthand);
         self.defs[d].prov.doc_comment = doc_before(n);
+        if self.too_deep.contains(&target.id()) {
+            let m = self.too_deep_member(target, d);
+            self.defs[d].members.push(m);
+            return Some(d);
+        }
         let m = match target.kind() {
             "node_pattern" => self.node(target, Some(d), false),
             "subject_pattern" => self.bracket(target, Some(d)),
@@ -1144,6 +1224,7 @@ fn depth_first(mt: &[Vec<Target>], alive: &[bool]) -> (Vec<usize>, Vec<(usize, V
     let mut colour = vec![0u8; n]; // 0 new, 1 on the stack, 2 done
     let mut post = Vec::new();
     let mut cycles = Vec::new();
+    let mut seen: HashSet<Vec<usize>> = HashSet::new();
     for s in 0..n {
         if !alive[s] || colour[s] != 0 {
             continue;
@@ -1164,7 +1245,13 @@ fn depth_first(mt: &[Vec<Target>], alive: &[bool]) -> (Vec<usize>, Vec<(usize, V
                         }
                         1 => {
                             let pos = stack.iter().position(|&(x, _)| x == m).unwrap();
-                            cycles.push((d, stack[pos..].iter().map(|&(x, _)| x).collect()));
+                            let members: Vec<usize> = stack[pos..].iter().map(|&(x, _)| x).collect();
+                            // A row listed twice as a member closes the same cycle twice; it is one cycle (ADR-002 2.3).
+                            let mut key = members.clone();
+                            key.sort_unstable();
+                            if seen.insert(key) {
+                                cycles.push((d, members));
+                            }
                         }
                         _ => {}
                     }
