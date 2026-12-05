@@ -3,7 +3,7 @@ id: RFC-003
 title: Implementations in Other Languages
 status: accepted
 created: 2026-12-03
-adrs: [ADR-008, ADR-009, ADR-010]
+adrs: [ADR-008, ADR-009, ADR-010, ADR-011]
 ---
 
 # RFC-003: Implementations in Other Languages
@@ -144,15 +144,15 @@ SPIKE-004 built a native port and a WebAssembly build of the Rust library, ran b
 
 ## 7. Open Questions
 
-7.1. **What does a shared core cost in each language?** Partly answered: the Python wheel on one platform is 485 KB and the TypeScript WebAssembly module 365 KB with about 120 lines of glue (5.6, 5.7). Open: other platforms, the number of artifacts per Python version, a Node-only native addon, Go and Swift.
+7.1. **What does a shared core cost in each language?** Partly answered: the Python wheel on one platform is 485 KB and the TypeScript WebAssembly module 365 KB with about 120 lines of glue (5.6, 5.7). Partly settled by ADR-011 2.4: the first wheels cover the five platforms of the release workflow, one wheel per platform if the stable ABI works. Open: musl Linux and Windows on arm64, a Node-only native addon, Go and Swift.
 
 7.2. **How does the corpus reach other implementations?** The choices are a copy kept in each implementation or a pinned fetch of this repository's corpus. Each affects how a rule change reaches every language. The prototype found two frictions: a runner needs a list of skipped cases, which for the Rust runner lives outside the corpus, and the expected tables are written in gram, so a runner has to lower them correctly before it can judge anything.
 
 7.3. **How much work is a native port?** Partly answered: 527 lines in Python (5.6) and 481 in TypeScript (5.7, translated from the Python one, so its first-pass failures were not measured). Open: Go and Swift, and the work to match the partial frame under errors, which neither time-box finished.
 
-7.4. **Where does each implementation live and who owns it?** This repository, a repository per language, or the language's own organisation. The answer shapes 7.2 and 7.5.
+7.4. **Where does each implementation live and who owns it?** This repository, a repository per language, or the language's own organisation. The answer shapes 7.2 and 7.5. Settled by ADR-011 2.1: this repository, under `bindings/<language>/`, outside the Cargo workspace.
 
-7.5. **How are releases coordinated?** One version across languages, or independent versions with a stated compatibility. A rule change needs a way to be announced to every implementation at once.
+7.5. **How are releases coordinated?** One version across languages, or independent versions with a stated compatibility. A rule change needs a way to be announced to every implementation at once. Settled by ADR-011 2.3: one version and one tag for the crates, the wheel and the npm package.
 
 7.6. **Which provenance capability does each language ship first?** Frame and diagnostics are needed by every consumer; provenance matters mainly to editing tools. Whether the first batch includes it changes the estimate in 7.3.
 
@@ -187,3 +187,4 @@ Questions 7.13 to 7.15 are settled by RFC-002 or by the later RFCs named in the 
 - ADR-008: Strategy for Implementations in Other Languages
 - ADR-009: A Shared Differential Document Set and How the Corpus Grows From It
 - ADR-010: Limits on Nesting, Text and Size
+- ADR-011: Where Bindings Live, What They Are Called, and How They Are Released

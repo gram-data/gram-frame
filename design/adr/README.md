@@ -66,3 +66,4 @@ front-matter, no matching body section:
 | [ADR-008](ADR-008-implementation-strategy.md) | Strategy for Implementations in Other Languages | accepted | RFC-003 |
 | [ADR-009](ADR-009-differential-set-and-corpus-growth.md) | A Shared Differential Document Set and How the Corpus Grows From It | accepted | RFC-003 |
 | [ADR-010](ADR-010-input-limits.md) | Limits on Nesting, Text and Size | accepted | RFC-003 |
+| [ADR-011](ADR-011-binding-location-names-and-releases.md) | Where Bindings Live, What They Are Called, and How They Are Released | proposed | RFC-003 |
