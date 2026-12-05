@@ -2,7 +2,7 @@
 
 How to publish a new version of `gram-frame` (library crate) and `gram-frame-cli` (CLI crate + GitHub Release binaries for `gram extension install frame`).
 
-Both workspace crates share one version and are released together by pushing a tag `vX.Y.Z`.
+The two workspace crates, the Python wheel (`gram-frame` on PyPI) and the npm package (`@gram-data/frame`) share one version and are released together by pushing a tag `vX.Y.Z` (ADR-011).
 
 ## One-time setup (repository owner)
 
@@ -34,7 +34,7 @@ Two things hold across patch releases: the corpus (`conformance/`) changes only 
 
 ## Cutting a release
 
-1. Bump `version` in `Cargo.toml` and `cli/Cargo.toml` (including the `gram-frame` dependency version in `cli/Cargo.toml`) and update `CHANGELOG.md`.
+1. Bump `version` in `Cargo.toml`, `cli/Cargo.toml` (including the `gram-frame` dependency version there), `bindings/python/Cargo.toml`, `bindings/wasm/Cargo.toml` and `bindings/wasm/package.json`, and update `CHANGELOG.md` with the conformance declaration of ADR-008 2.7 (corpus version = the release tag, fidelity, layers). `verify` fails the release if any of the five differs from the tag.
 2. Verify locally:
    ```sh
    cargo clippy --workspace --all-targets -- -D warnings
@@ -42,7 +42,7 @@ Two things hold across patch releases: the corpus (`conformance/`) changes only 
    cargo test --doc
    cargo package --dry-run -p gram-frame
    ```
-3. Merge to `main` and wait for CI (`rust` and `corpus`) to pass.
+3. Merge to `main` and wait for CI (`rust`, `corpus`, `python` and `wasm`) to pass.
 4. Tag the merge commit and push the tag:
    ```sh
    git tag v0.1.0 && git push origin v0.1.0
@@ -50,4 +50,6 @@ Two things hold across patch releases: the corpus (`conformance/`) changes only 
 5. Approve the `release` environment jobs in GitHub Actions:
    - `build-binaries` compiles `gram-frame-<target-triple>.<tar.gz|zip>` archives for macOS, Linux, and Windows.
    - `github-release` creates the GitHub Release with all archives and `SHA256SUMS.txt`.
+   - `build-wheels` builds the Python wheel (stable ABI, one per platform) on the five runners and runs the corpus on each; `build-sdist` and `build-npm` build the source distribution and the npm package.
+   - `publish-pypi` and `publish-npm` publish them by trusted publishing; PyPI skips files that exist, npm skips an existing version. `github-release` creates the release only if it is absent, so a re-run of the workflow is safe.
    - `publish-crates` publishes `gram-frame` and `gram-frame-cli` to crates.io (skipping any version already published).

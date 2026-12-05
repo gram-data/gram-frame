@@ -1,0 +1,26 @@
+[package]
+name = "gram-frame-wasm"
+version = "0.1.7"
+edition = "2021"
+rust-version = "1.75"
+description = "WebAssembly (WASI) module of gram-frame for Node and browsers (ADR-011)"
+license = "MIT"
+publish = false
+
+# Its own workspace root: the module is built for wasm32-wasip1 by CI, not by `cargo test --workspace` (ADR-011 2.1).
+[workspace]
+
+[lib]
+name = "gram_frame_wasm"
+crate-type = ["cdylib"]
+
+[dependencies]
+frame = { package = "gram-frame", path = "../.." }
+gram-value = "0.2.0"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

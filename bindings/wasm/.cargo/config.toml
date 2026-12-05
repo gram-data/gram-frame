@@ -1,0 +1,4 @@
+# The grammar's C code needs the wasi-libc headers (Debian/Ubuntu package `wasi-libc`). Override with the environment
+# variable of the same name where they live elsewhere.
+[env]
+CFLAGS_wasm32_wasip1 = "-I/usr/include/wasm32-wasi"

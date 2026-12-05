@@ -1,0 +1,22 @@
+{
+  "name": "@gram-data/frame",
+  "version": "0.1.7",
+  "description": "The gram frame: a flat table of elements lowered from gram text, with diagnostics (WebAssembly build of the Rust library)",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/gram-data/gram-frame.git", "directory": "bindings/wasm" },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist/", "README.md"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build:wasm": "cargo build --release --target wasm32-wasip1 && mkdir -p dist && cp target/wasm32-wasip1/release/gram_frame_wasm.wasm dist/gram_frame.wasm",
+    "build:js": "tsc -p tsconfig.json",
+    "build": "npm run build:wasm && npm run build:js",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "test:browser": "node tests/browser/run.mjs"
+  },
+  "dependencies": { "@gram-data/value": "^0.2.0" },
+  "devDependencies": { "@types/node": "^22", "typescript": "^5.6" }
+}

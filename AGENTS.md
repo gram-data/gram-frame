@@ -15,7 +15,7 @@ It began with the kickoff note [design/notes/2026-11-16-layers-and-the-frame.md]
 - **Syntactic authority:** `tree-sitter-gram` (`grammar.js` and its corpus) is the practical authority for syntax; `gram-frame` does not fork or replace the grammar.
 - **Values:** delegated to `gram-value`.
 - **Profiles / strict subsets:** Layer 2 defines universal gram semantics; consumers like `relate-gram` define or select stricter subsets/profiles as policy on top of the frame.
-- **Status:** Layer 2 core implemented in Rust (`src/`): the frame table, lowering, diagnostics, and provenance of ADR-001 to ADR-004, with row 0 as the `frame` row. The conformance corpus (`conformance/`, ADR-005, run by `tests/conformance.rs`) covers ADR-001 to ADR-003, and the `gram-frame` CLI and embedded agent skill (`cli/`, ADR-006) are implemented. RFC-002 (doc comments as annotations) is in review.
+- **Status:** Layer 2 core implemented in Rust (`src/`): the frame table, lowering, diagnostics, and provenance of ADR-001 to ADR-004, with row 0 as the `frame` row. The conformance corpus (`conformance/`, ADR-005, run by `tests/conformance.rs`) covers ADR-001 to ADR-003, and the `gram-frame` CLI and embedded agent skill (`cli/`, ADR-006) are implemented. The Python wheel (`bindings/python/`) and the npm package (`bindings/wasm/`) build the library for other languages (ADR-008, ADR-011); each is its own Cargo project outside the workspace, with its own README for building and testing. RFC-002 (doc comments as annotations) is in review.
 
 ## Reference repos (local, read-mostly)
 

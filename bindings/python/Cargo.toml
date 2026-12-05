@@ -1,0 +1,20 @@
+[package]
+name = "gram-frame-python"
+version = "0.1.7"
+edition = "2021"
+rust-version = "1.75"
+description = "Python binding of gram-frame (ADR-011)"
+license = "MIT"
+publish = false
+
+# Its own workspace root: the binding is built by maturin, not by `cargo test --workspace` (ADR-011 2.1).
+[workspace]
+
+[lib]
+name = "gram_frame"
+crate-type = ["cdylib"]
+
+[dependencies]
+frame = { package = "gram-frame", path = "../.." }
+gram-value = "0.2.0"
+pyo3 = { version = "0.25", features = ["extension-module", "abi3-py310"] }
