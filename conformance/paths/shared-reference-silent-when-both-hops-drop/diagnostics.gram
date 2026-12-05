@@ -1,0 +1,2 @@
+(d1:Diagnostic {code: duplicate-key, severity: error, span: 17..21})
+(d2:Diagnostic {code: duplicate-key, severity: error, span: 40..44})

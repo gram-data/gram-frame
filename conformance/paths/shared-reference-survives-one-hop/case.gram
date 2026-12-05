@@ -1,0 +1,1 @@
+(case:Case {name: "A node reference shared by two hops survives while either hop does", features: [path]})

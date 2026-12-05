@@ -1224,6 +1224,7 @@ fn depth_first(mt: &[Vec<Target>], alive: &[bool]) -> (Vec<usize>, Vec<(usize, V
     let mut colour = vec![0u8; n]; // 0 new, 1 on the stack, 2 done
     let mut post = Vec::new();
     let mut cycles = Vec::new();
+    let mut seen: HashSet<Vec<usize>> = HashSet::new();
     for s in 0..n {
         if !alive[s] || colour[s] != 0 {
             continue;
@@ -1244,7 +1245,13 @@ fn depth_first(mt: &[Vec<Target>], alive: &[bool]) -> (Vec<usize>, Vec<(usize, V
                         }
                         1 => {
                             let pos = stack.iter().position(|&(x, _)| x == m).unwrap();
-                            cycles.push((d, stack[pos..].iter().map(|&(x, _)| x).collect()));
+                            let members: Vec<usize> = stack[pos..].iter().map(|&(x, _)| x).collect();
+                            // A row listed twice as a member closes the same cycle twice; it is one cycle (ADR-002 2.3).
+                            let mut key = members.clone();
+                            key.sort_unstable();
+                            if seen.insert(key) {
+                                cycles.push((d, members));
+                            }
                         }
                         _ => {}
                     }

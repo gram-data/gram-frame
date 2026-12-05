@@ -1,0 +1,1 @@
+(case:Case {name: "A repeated key inside an element that is dropped as a duplicate is still reported", features: [subject-pattern]})

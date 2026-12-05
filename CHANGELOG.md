@@ -4,6 +4,12 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- **`containment-cycle` reported twice:** a row listed twice among the members of a container (`[b | a, a]`) closed the same cycle twice and reported it twice at the same span. It is now one cycle, reported once (`ADR-002` 2.3). Found by a differential run against a second implementation (SPIKE-003).
+
+### Added
+- **Corpus cases for documents with several problems (`ADR-009` 2.4):** 14 cases pin the rules that two other implementations needed and no ADR stated: property errors inside a dropped duplicate, a definition made invalid by a rejected record, restating arrows inside dropped containers, references that outlive a container dropped for an unresolved member, a header map that repeats a key, and chains with a dropped hop. `ADR-002` 2.5 states the rules.
+
 ### Added
 - **Nesting limit (`ADR-010`):** a pattern nested more than `MAX_NESTING_DEPTH` (256) levels deep is reported with the new error code `nesting-too-deep` and dropped, with every element that contains it. A pattern directly in the document has depth 1, a member of a bracket or the pattern an annotation applies to is one level deeper than its container, and the hops and endpoints of a relationship chain share the chain's depth. The check is an explicit-stack walk of the syntax tree before lowering, so a document nested tens of thousands of levels deep, which overflowed the stack of a host with less than 8 MB, is now refused quickly instead. A document within the limit lowers as before.
 - **Corpus topic `limits`:** `deep-nesting-at-limit` and `deep-nesting-over-limit`, with the new feature `deep-nesting` and the code `nesting-too-deep` in the vocabulary. Ports whose host cannot nest 256 levels report them as not applicable.

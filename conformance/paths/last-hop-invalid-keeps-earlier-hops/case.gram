@@ -1,0 +1,1 @@
+(case:Case {name: "A dropped last hop leaves the earlier hops", features: [path]})

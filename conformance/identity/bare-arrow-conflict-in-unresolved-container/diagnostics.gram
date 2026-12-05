@@ -1,0 +1,2 @@
+(d1:Diagnostic {code: unresolved-member, severity: error, span: 24..25})
+(d2:Diagnostic {code: endpoint-conflict, severity: error, span: 27..41})
