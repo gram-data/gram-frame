@@ -1,0 +1,1 @@
+(case:Case {name: "A member listed twice on a cycle reports the cycle once", features: [subject-pattern]})

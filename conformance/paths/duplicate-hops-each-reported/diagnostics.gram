@@ -1,0 +1,2 @@
+(d1:Diagnostic {code: duplicate-definition, severity: error, span: 6..24})
+(d2:Diagnostic {code: duplicate-definition, severity: error, span: 19..37})

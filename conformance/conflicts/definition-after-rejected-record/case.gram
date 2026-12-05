@@ -1,0 +1,1 @@
+(case:Case {name: "A definition of an identifier that a rejected record made invalid is dropped without a diagnostic", features: []})

@@ -1,0 +1,1 @@
+(case:Case {name: "A reference inside a container dropped for an unresolved member still resolves and still warns", features: [subject-pattern]})
