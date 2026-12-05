@@ -1,1 +1,6 @@
 target/
+
+# Dependencies and bytecode from the spike scripts
+node_modules/
+__pycache__/
+*.pyc
