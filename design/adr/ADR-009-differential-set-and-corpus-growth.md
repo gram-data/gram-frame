@@ -78,7 +78,7 @@ A change to the generator produces a new file and a new digest; the old file is 
 - Reviewing the findings of 2.4 may show that some library behavior should change before it is pinned (a diagnostic reported twice for one problem). Those fixes are separate work and change rows the corpus already contains.
 - Growing the corpus raises the cost of every rule change: a rule change touches the cases that pin it, and the set's differential run shows how many documents change.
 - Open and not settled here: how other implementations obtain the corpus and the set (RFC-003 7.2), where the cross-language chain runs (7.12), who owns the harness for each language (7.4), and the handling of a nesting limit, which would let the set's depth bound in 2.2 move (7.17).
-- Follow-up work: write the generator and its test; add the first batch of cases and shapes; write a differential runner for Python and for TypeScript, which can reuse the logic of the spikes' `differential.ts` and `export_docs.py`; write the shared reduction tool of 2.4.
+- Follow-up work: the generator, its test and the first batch of cases are written (`examples/differential_documents.rs`, `tests/differential_set.rs`, the cases of ADR-002 2.5). Still to do: a differential runner for Python and for TypeScript, which can reuse the logic of the spikes' `differential.ts` and `export_docs.py`, and the shared reduction tool of 2.4; the first run of a port on the set will add cases for the differences it finds.
 
 ## 5. Related
 
