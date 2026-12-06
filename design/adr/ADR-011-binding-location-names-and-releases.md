@@ -82,6 +82,15 @@ The registry setup is the owner's, done when the first release is prepared:
 - **PyPI:** a pending trusted publisher for the project `gram-frame` (PyPI allows registering one before the project exists). To be verified at setup.
 - **npm:** the package must exist before trusted publishing can be configured on it, as on crates.io, so the first version is published by hand and the trusted publisher is configured afterwards. To be verified at setup.
 
+### 2.7 Text the host cannot encode
+
+Gram text is Unicode and the library takes UTF-8. A host string can hold sequences that have no UTF-8 encoding: JavaScript and Python strings can contain a lone surrogate (half of a character outside the Basic Multilingual Plane, such as `"\ud800"`, or an emoji cut in half by a slice at a UTF-16 index). A binding does not replace such a sequence and lower the result, because the frame would then describe a document other than the one passed in, with no diagnostic. It refuses the input before lowering, with the host's own error for text that cannot be encoded:
+
+- **npm package:** `lower` throws a `TypeError`.
+- **Python wheel:** `lower` raises `UnicodeEncodeError`, which PyO3 raises when it converts the string.
+
+This is a property of the call, not of the document, so it is not a diagnostic and has no code in ADR-003. A binding for another language follows the same rule: input its host cannot encode as UTF-8 is an error of the host's kind, never silently repaired. SPIKE-004 found the divergence (the shared core replaced a lone surrogate, the native port reported it); each binding has a test for it.
+
 ## 3. Alternatives Considered
 
 - **A repository per language.** Rejected: a rule change then needs a pull request in each repository and a version agreement between them, each repository needs its own copy of or access to the corpus, and the path dependency on the library becomes a published-version dependency that every library release must wait for.
@@ -89,6 +98,7 @@ The registry setup is the owner's, done when the first release is prepared:
 - **Independent versions per language, with a compatibility table.** Rejected: the table would be maintained by hand, and a user could not tell from one number which rules a package implements. One version is also what `RELEASING.md` already does for the two crates.
 - **One workflow file per language.** Rejected: the `verify` checks and the `release` environment approval would be duplicated, and a tag could publish one registry and not another.
 - **Names with a language suffix (`gram-frame-py`, `@gram-data/frame-wasm`).** Rejected: the package is the library as seen from that language, and `gram-value` names its packages without a suffix.
+- **Replacing the sequence with U+FFFD, or reporting a diagnostic.** Rejected: replacement hides that the document changed, and a diagnostic needs a document to lower, which does not exist for text that cannot be encoded.
 - **A wheel per interpreter version from the start.** Not chosen: it multiplies the matrix by the number of supported Pythons for a 65-line binding. It stays as the fallback in 2.4.
 
 ## 4. Consequences

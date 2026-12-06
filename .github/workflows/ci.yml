@@ -42,3 +42,59 @@ jobs:
         run: |
           gram lint --strict conformance/vocabulary.gram \
             $(find conformance -name frame.gram -o -name diagnostics.gram -o -name case.gram)
+
+  # Bindings are outside the Cargo workspace (ADR-011 2.1); each builds its artifact and runs the corpus and the
+  # differential set in its own host (ADR-008 2.4, ADR-009 2.3).
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bindings/python
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build the wheel and the source distribution
+        run: |
+          pip install maturin pytest gram-value
+          maturin build --release --sdist --out dist --manifest-path bindings/python/Cargo.toml
+      - name: Test the installed wheel
+        working-directory: bindings/python
+        run: |
+          pip install --no-index --find-links ../../dist gram-frame
+          pytest -q
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bindings/wasm
+      - name: Install the C toolchain for the grammar
+        run: sudo apt-get update && sudo apt-get install -y clang wasi-libc
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Build
+        working-directory: bindings/wasm
+        run: |
+          npm ci
+          npm run build
+      - name: Test in Node
+        working-directory: bindings/wasm
+        run: npm test
+      - name: Test in Chromium
+        working-directory: bindings/wasm
+        run: |
+          npm install -g playwright
+          npx playwright install --with-deps chromium
+          npm run test:browser

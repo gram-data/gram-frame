@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>@gram-data/frame in a browser</title>
+<script type="importmap">{ "imports": { "@gram-data/value": "/node_modules/@gram-data/value/dist/index.js" } }</script>
+<script type="module">
+try {
+  const { init } = await import("/dist/index.js");
+  const { io, runCase, skips } = await import("/tests/corpus-runner.ts");
+  const files = await (await fetch("/corpus.json")).json();
+  io.read = (p) => { const k = p.replace(/^.*?(conformance\/|tests\/skips)/, "$1"); if (!(k in files)) throw new Error("no file " + p); return files[k]; };
+  const frame = await init();
+  const skipped = skips(frame, "tests/skips.gram");
+  const dirs = [...new Set(Object.keys(files).filter((k) => k.endsWith("/input.gram")).map((k) => k.slice(0, -"/input.gram".length)))];
+  const counts = {}, fails = [];
+  for (const d of dirs) {
+    let [status, msg] = runCase(frame, d);
+    const name = d.split("/").pop();
+    if (skipped.has(name)) status = status !== "pass" ? "skipped" : "unexpected-pass";
+    counts[status] = (counts[status] ?? 0) + 1;
+    if (status !== "pass" && status !== "skipped") fails.push([name, status, msg.slice(0, 2)]);
+  }
+  window.__result = { cases: dirs.length, counts, fails };
+} catch (e) {
+  window.__result = { error: String(e), counts: {}, fails: [] };
+}
+</script>

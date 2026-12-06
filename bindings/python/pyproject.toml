@@ -1,0 +1,22 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "gram-frame"
+dynamic = ["version"]   # taken from Cargo.toml, so the wheel carries the release version (ADR-011 2.3)
+description = "The gram frame: a flat table of elements lowered from gram text, with diagnostics"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["gram-value>=0.2.0,<0.3"]
+classifiers = [
+  "Programming Language :: Rust",
+  "License :: OSI Approved :: MIT License",
+]
+
+[project.urls]
+Repository = "https://github.com/gram-data/gram-frame"
+
+[tool.maturin]
+module-name = "gram_frame"

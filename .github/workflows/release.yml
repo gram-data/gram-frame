@@ -20,15 +20,21 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Check tag matches Cargo.toml and cli/Cargo.toml
+      - name: Check tag matches every manifest
         id: tag
         run: |
           version="${GITHUB_REF_NAME#v}"
           root_ver=$(grep -m1 '^version = ' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
           cli_ver=$(grep -m1 '^version = ' cli/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
-          echo "tag=$version root=$root_ver cli=$cli_ver"
+          py_ver=$(grep -m1 '^version = ' bindings/python/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          wasm_ver=$(grep -m1 '^version = ' bindings/wasm/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          npm_ver=$(node -p "require('./bindings/wasm/package.json').version")
+          echo "tag=$version root=$root_ver cli=$cli_ver python=$py_ver wasm=$wasm_ver npm=$npm_ver"
           [ "$version" = "$root_ver" ] || { echo "Cargo.toml version mismatch"; exit 1; }
           [ "$version" = "$cli_ver" ] || { echo "cli/Cargo.toml version mismatch"; exit 1; }
+          [ "$version" = "$py_ver" ] || { echo "bindings/python/Cargo.toml version mismatch"; exit 1; }
+          [ "$version" = "$wasm_ver" ] || { echo "bindings/wasm/Cargo.toml version mismatch"; exit 1; }
+          [ "$version" = "$npm_ver" ] || { echo "bindings/wasm/package.json version mismatch"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Check tagged commit is on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
@@ -36,11 +42,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for job in rust corpus; do
-            c=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
-              --jq "[.check_runs[] | select(.name==\"$job\")] | sort_by(.completed_at) | last | .conclusion")
-            echo "CI job $job: $c"
-            [ "$c" = "success" ] || exit 1
+          # A matrix job reports one check run per entry (`python (3.10)`), so match the job name and its
+          # `name (...)` entries, take the latest run of each, and require at least one and all to succeed.
+          for job in rust corpus python wasm; do
+            results=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+              --jq "[.check_runs[] | select(.name==\"$job\" or (.name | startswith(\"$job (\")))]
+                    | group_by(.name) | map(sort_by(.completed_at) | last | .conclusion) | .[]")
+            echo "CI job $job: $(echo $results)"
+            [ -n "$results" ] || exit 1
+            for c in $results; do [ "$c" = "success" ] || exit 1; done
           done
 
   build-binaries:
@@ -90,8 +100,95 @@ jobs:
           name: dist-${{ matrix.target }}
           path: dist/*
 
+  build-wheels:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64 }
+          - { os: ubuntu-24.04-arm, target: aarch64 }
+          - { os: macos-latest, target: aarch64 }
+          - { os: macos-15-intel, target: x86_64 }
+          - { os: windows-latest, target: x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Build the wheel (stable ABI, one per platform)
+        uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          args: --release --out dist --manifest-path bindings/python/Cargo.toml
+          manylinux: auto
+      - name: Run the corpus and the differential set on the installed wheel
+        shell: bash
+        run: |
+          pip install pytest gram-value
+          pip install --no-index --find-links dist gram-frame
+          cd bindings/python && pytest -q
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-${{ matrix.os }}-${{ matrix.target }}
+          path: dist/*.whl
+
+  build-sdist:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist --manifest-path bindings/python/Cargo.toml
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Build the sdist on a machine without the repository (ADR-011 2.4)
+        run: |
+          # Copy only the archive, outside the checkout, so a path dependency the archive lacks cannot be found.
+          tmp=$(mktemp -d)
+          cp dist/*.tar.gz "$tmp/"
+          cd "$tmp"
+          python -m venv venv
+          venv/bin/pip install ./*.tar.gz
+          venv/bin/python -c "import gram_frame; print(gram_frame.__version__, len(gram_frame.lower('(a)-[:R]->(b)')[0]))"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  build-npm:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bindings/wasm
+      - run: sudo apt-get update && sudo apt-get install -y clang wasi-libc
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Build, test and pack
+        working-directory: bindings/wasm
+        run: |
+          npm ci
+          npm run build
+          npm test
+          npm pack --pack-destination ../../npm-dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: npm-dist/*.tgz
+
   github-release:
-    needs: [verify, build-binaries]
+    needs: [verify, build-binaries, build-wheels, build-sdist, build-npm]
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -100,21 +197,26 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          pattern: dist-*
+          pattern: "{dist-*,wheel-*,sdist,npm-package}"
           path: dist
           merge-multiple: true
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum gram-frame-* > SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "gram-frame ${{ needs.verify.outputs.version }}" \
-            --generate-notes
+          # A re-run after a later failure must not fail here (ADR-011 2.6): create the release only if it is absent,
+          # and upload the assets with overwrite either way.
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" \
+              --title "gram-frame ${{ needs.verify.outputs.version }}" \
+              --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
 
   publish-crates:
     needs: [verify, github-release]
@@ -158,4 +260,48 @@ jobs:
             echo "gram-frame-cli $VERSION is already published; skipping."
           else
             cargo publish -p gram-frame-cli --locked
+          fi
+
+  publish-pypi:
+    needs: [verify, github-release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "{wheel-*,sdist}"
+          path: dist
+          merge-multiple: true
+      - name: Publish to PyPI (trusted publishing; existing files are skipped one by one)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  publish-npm:
+    needs: [verify, github-release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-package
+          path: npm-dist
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24   # npm 11.5.1 or later is needed for trusted publishing
+          registry-url: https://registry.npmjs.org
+      - name: Publish @gram-data/frame (skipped if this version exists)
+        run: |
+          if npm view "@gram-data/frame@$VERSION" version >/dev/null 2>&1; then
+            echo "@gram-data/frame $VERSION is already published; skipping."
+          else
+            npm publish npm-dist/*.tgz --access public
           fi
