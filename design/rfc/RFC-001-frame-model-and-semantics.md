@@ -3,7 +3,7 @@ id: RFC-001
 title: Frame Model and Core Semantic Rules
 status: accepted
 created: 2026-11-21
-adrs: [ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007]
+adrs: [ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-012]
 ---
 
 # RFC-001: Frame Model and Core Semantic Rules
@@ -133,3 +133,4 @@ The header is read like any other record. A repeated key or a rejected value is 
 - [ADR-005](../adr/ADR-005-conformance-case-format.md): Conformance Case Format for Frames
 - [ADR-006](../adr/ADR-006-command-line-tool.md): A Command-Line Tool for Checking and Inspecting Frames
 - [ADR-007](../adr/ADR-007-consumer-profiles.md): Consumer Profiles and Policy Evaluation
+- [ADR-012](../adr/ADR-012-frame-data-model-and-arity-view.md): The Frame's Data Model: Patterns, Shared Members, and the Arity View
