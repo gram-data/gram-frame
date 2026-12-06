@@ -122,7 +122,9 @@ jobs:
         with:
           command: build
           args: --release --out dist --manifest-path bindings/python/Cargo.toml
-          manylinux: auto
+          # tree-sitter's C code needs le16toh, which glibc before 2.19 (manylinux2014) only declares for _BSD_SOURCE
+          # and the C build defines _DEFAULT_SOURCE; the wheel then fails to import with `undefined symbol: le16toh`.
+          manylinux: 2_28
       - name: Run the corpus and the differential set on the installed wheel
         shell: bash
         run: |
@@ -181,6 +183,7 @@ jobs:
           npm ci
           npm run build
           npm test
+          mkdir -p ../../npm-dist   # npm pack does not create its destination
           npm pack --pack-destination ../../npm-dist
       - uses: actions/upload-artifact@v7
         with:
