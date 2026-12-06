@@ -1,6 +1,6 @@
 {
   "name": "@gram-data/frame",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "The gram frame: a flat table of elements lowered from gram text, with diagnostics (WebAssembly build of the Rust library)",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/gram-data/gram-frame.git", "directory": "bindings/wasm" },

@@ -1,6 +1,6 @@
 [package]
 name = "gram-frame-python"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 rust-version = "1.75"
 description = "Python binding of gram-frame (ADR-011)"
