@@ -88,7 +88,7 @@ The decision is otherwise documentation: this ADR is the place that states the m
 - Consumers have one statement of the model to read, and they learn from it that a walk needs a visited set. Bindings can name it in their READMEs.
 - The table's invariants are unchanged, so no producer, corpus case or binding changes.
 - Anything that wants the classification now calls `graph::classify` in the Rust library; the Python and npm packages expose none (ADR-011). A consumer with a columnar store can materialize a class itself.
-- The READMEs of the Python and npm packages gain a short paragraph, "the frame is not a tree", and a link to this ADR before the first release; the packages ship the READMEs and not the ADRs. The `gram-frame` agent skill (ADR-006 2.6) gets the same note beside its identity rules.
+- The READMEs of the library, the Python package and the npm package carry a short statement that the frame is not a tree, with a link to this ADR, because the packages ship the READMEs and not the ADRs. The `gram-frame` agent skill (ADR-006 2.6) states it beside its identity rules. These texts follow this ADR; a change to the model changes them too.
 - RFC-001 Goal 1 and Goal 3, and its alternative "Deriving class on demand instead of storing it", described a stored class before the revision of 5.2 on 2026-12-02. They are updated to match 5.2 and this ADR.
 - The exponential unfolding (2.2) is documented, not prevented. The input limits (ADR-010) bound nesting depth and not the size of the unfolded table.
 

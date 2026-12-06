@@ -25,6 +25,10 @@ assert_eq!(
 );
 ```
 
+### The frame is not a tree
+
+A row's `members` are row handles, not nested rows. One row can be a member of several rows, and can appear twice in one row's `members`; the only constraint is that no row reaches itself. The frame is a directed acyclic graph of rows. Walk it with a visited set or memoize per handle, because treating members as children visits a shared row once per path and the unfolded size can be exponential. Handle order says nothing about depth, and parents are not recorded. A row is an atomic pattern (no members), an annotated pattern (one member) or a general pattern (two or more); `graph::classify` refines that. The model is in [ADR-012](design/adr/ADR-012-frame-data-model-and-arity-view.md).
+
 ## Command-line tool (`gram-frame`)
 
 Run from a checkout with Cargo:

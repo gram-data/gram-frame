@@ -12,6 +12,17 @@ rows, diagnostics = gram_frame.lower("(a:A {x: 1})-[:R]->(b)")
 
 Property values are `gram_value` objects. Requires Python 3.10 or later. `lower` raises `UnicodeEncodeError` for a string with a lone surrogate, which has no UTF-8 encoding.
 
+## The frame is not a tree
+
+A row's `members` are row indexes, not nested rows. One row can be a member of several rows, and can appear twice in one row's `members` (a self-loop `(a)-[r:R]->(a)` lists `a` twice), so the frame is a directed acyclic graph of rows, never a tree. Rows are never copied: reaching a row by two paths reaches the same row.
+
+- Walk `members` with a visited set, or memoize per row index. Treating members as children visits a shared row once per path, and the unfolded size can be exponential in the size of the table (31 elements can unfold into 2^30 leaves).
+- Row order says nothing about depth: a member can come before or after its container.
+- Rows do not record their parents. Build the inverse index once if you need it.
+- A row is an atomic pattern (no members), an annotated pattern (one member) or a general pattern (two or more); the number of members is the first thing to look at.
+
+The model is in [ADR-012](https://github.com/gram-data/gram-frame/blob/main/design/adr/ADR-012-frame-data-model-and-arity-view.md).
+
 ## Conformance declaration (ADR-008 2.7)
 
 | | |

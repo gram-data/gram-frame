@@ -4,6 +4,9 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+### Documentation
+- **The frame is not a tree (`ADR-012`):** a row's `members` are row handles, a row can be a member of several rows and can be listed twice by one row, and the only structural rule is that no row contains itself. Consumers should walk members with a visited set. The statement, the arity view (atomic, annotated and general patterns) and the open questions about it are in ADR-012, the library and package READMEs, and the `gram-frame` agent skill. No API, column or corpus change.
+
 ### Added
 - **Python and WebAssembly bindings (`ADR-011`):** `bindings/python/` builds the library as the `gram-frame` wheel (import `gram_frame`; Python 3.10 or later; one stable-ABI wheel per platform and a source distribution), and `bindings/wasm/` builds it as the `@gram-data/frame` npm package (one WASI module for Node 22.18 or later and browsers; ES modules and type declarations). Each runs the conformance corpus in its own host (Python; Node and Chromium) and checks that the shared differential set lowers to well-formed frames. `lower` in the npm package throws a `TypeError` for text with a lone surrogate. Declaration for both: corpus at the release tag, shared-core fidelity, layer 2. CI gains the `python` and `wasm` jobs; `release.yml` checks five manifests against the tag, builds and publishes the wheels, source distribution and npm package, and creates the GitHub Release only if it does not exist.
 
