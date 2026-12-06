@@ -20,15 +20,15 @@ The table already allows this, in three places that a reader would have to find 
 
 Nothing tells a consumer what follows. A document of 31 elements, `(n0)` followed by `[n1 | n0, n0]`, `[n2 | n1, n1]` and so on to `n30`, unfolds as a tree into 2^30 leaves. A consumer written for trees, by recursion or by printing nested text, does exponential work on a small file.
 
-The model the table implements is that of a *pattern*: an element with an optional identity, labels and properties, and an ordered sequence of member patterns. A consumer also needs a first, coarse way to say what kind of pattern a row is. The graph classes of `graph::classify` (`node`, `annotation`, `relationship`, `path`, `sub-graph`, `frame`) are one such way, aimed at property graphs. Underneath them is a simpler one that depends on one number, the length of `members`, and that is the same for the gram that encodes a property graph and the gram that encodes a poem or a syntax tree.
+The model the table implements is that of a *pattern*: an element with an optional identity, labels and properties, and an ordered sequence of member patterns. A consumer also needs a first, coarse way to say what kind of pattern a row is. The graph classes of `graph::classify`, the derived view in `src/graph.rs` (`node`, `annotation`, `relationship`, `path`, `sub-graph`, `frame`) are one such way, aimed at property graphs. Underneath them is a simpler one that depends on one number, the length of `members`, and that is the same for the gram that encodes a property graph and the gram that encodes a poem or a syntax tree.
 
-Only one consumer is known (`relate-gram`), the bindings (ADR-011) are about to be published for the first time, and several edge cases of the arity view are unsettled (section 4). The decision therefore states the concept and leaves the programming surface alone.
+Only one consumer is known (`relate-gram`, a property-graph loader), the bindings (ADR-011) are about to be published for the first time, and several edge cases of the arity view are unsettled (section 4). The decision therefore states the concept and leaves the programming surface alone.
 
 ## 2. Decision
 
-### 2.1 A row is a pattern; the frame is a directed acyclic graph of rows
+### 2.1 A row is a pattern; the frame is a directed acyclic multigraph of rows
 
-Each row is a pattern. Its `members` are row handles, not nested rows. A row may be a member of any number of rows, anonymous or not, and may appear more than once in one row's `members`. The only structural constraint is that no row is reachable from itself (ADR-001 2.4); `containment-cycle` reports a violation (ADR-002 2.3). The frame is therefore a directed acyclic graph of rows, and it is not a tree.
+Each row is a pattern. Its `members` are row handles, not nested rows. A row may be a member of any number of rows, anonymous or not, and may appear more than once in one row's `members`. The only structural constraint is that no row is reachable from itself (ADR-001 2.4); `containment-cycle` reports a violation (ADR-002 2.3). The frame is therefore a directed acyclic multigraph of rows (a container can list a row twice), and it is not a tree.
 
 Row 0, the frame row, stores no members and contains every other row implicitly (ADR-001 2.5). It is the root of the unfolding, not a parent recorded in the table.
 
@@ -47,12 +47,12 @@ The arity of a row is the length of its `members`. The arity view classifies eve
 | Arity | Pattern |
 |---|---|
 | 0 | atomic pattern |
-| 1 | annotated pattern: the one member is what the row annotates |
+| 1 | annotated pattern: the one member is what the row annotates (whether every one-member row deserves the name is open, 4.4) |
 | 2 or more | general pattern |
 
 The view is local, a function of one row, and total, defined for every row. It needs no traversal and no other row. What counts as one entry of `members` for arity, and how row 0 sits in the view, are open (4.1, 4.3); the view is fixed only as far as the table above.
 
-The graph classes of `graph::classify` refine this view, and each lies in one bucket: `node` in arity 0, `annotation` in arity 1, and `relationship`, `path` and `sub-graph` in arity 2 or more. The refinement of arity 2 or more is not local: a `relationship` is two `node` members, and a `path` is relationships that each share an endpoint with the one before it, so it reads the classes of the members and compares endpoint handles. It is computed bottom-up, which the absence of cycles makes possible. The one row outside the correspondence is row 0, which stores no members and is classified `frame`.
+The graph classes of `graph::classify` refine this view, and each lies in one bucket: `node` in arity 0, `annotation` in arity 1, and `relationship`, `path` and `sub-graph` in arity 2 or more. The refinement of arity 2 or more is not local: a `relationship` is two `node` members, and a `path` is relationships that each share an endpoint with the one before it, so it reads the classes of the members and compares endpoint handles. It is computed bottom-up, which the absence of cycles makes possible. The one row outside the correspondence is row 0, which stores no members and is classified `frame`. RFC-001 rejects member count alone as *the* class, because a path needs the classes of its members; the arity view is the coarse layer under the graph classes and does not replace them.
 
 ### 2.4 Classification is derived, not a required column; no new surface yet
 
@@ -79,13 +79,17 @@ The decision is otherwise documentation: this ADR is the place that states the m
 
 3.4. **Forbid sharing: copy a member that more than one container lists.** Rejected: a copy is a different row, so a restated element and the two ends of a self-loop would become different elements.
 
-3.5. **Define the arity view over distinct members rather than the entries of `members`.** Not decided; see 4.1.
+3.5. **Describe only the graph classes of `graph::classify`, with no arity view.** Rejected: the graph classes are a property-graph reading, and gram is also used for non-graph structures (RFC-001 5.2). A consumer of verse or a syntax tree needs a first view that does not presuppose nodes and relationships.
+
+3.6. **Define the arity view over distinct members rather than the entries of `members`.** Not decided; see 4.1.
 
 ## 4. Consequences
 
 - Consumers have one statement of the model to read, and they learn from it that a walk needs a visited set. Bindings can name it in their READMEs.
 - The table's invariants are unchanged, so no producer, corpus case or binding changes.
 - Anything that wants the classification now calls `graph::classify` in the Rust library; the Python and npm packages expose none (ADR-011). A consumer with a columnar store can materialize a class itself.
+- The READMEs of the Python and npm packages gain a short paragraph, "the frame is not a tree", and a link to this ADR before the first release; the packages ship the READMEs and not the ADRs. The `gram-frame` agent skill (ADR-006 2.6) gets the same note beside its identity rules.
+- RFC-001 Goal 1 and Goal 3, and its alternative "Deriving class on demand instead of storing it", described a stored class before the revision of 5.2 on 2026-12-02. They are updated to match 5.2 and this ADR.
 - The exponential unfolding (2.2) is documented, not prevented. The input limits (ADR-010) bound nesting depth and not the size of the unfolded table.
 
 The following are open and decided in a later ADR, before any arity or classification function, class column or corpus topic is added. The current behavior of the library is given for each.
