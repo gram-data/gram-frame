@@ -1,6 +1,6 @@
 # @gram-data/frame
 
-The gram frame: a flat table of elements lowered from [gram](https://github.com/gram-data/tree-sitter-gram) text, with diagnostics. The package is the Rust library [`gram-frame`](https://github.com/gram-data/gram-frame) compiled to WebAssembly (WASI), so it follows exactly the rules the library does. One module serves Node (20 or later) and browsers. ES modules only; type declarations are included.
+The gram frame: a flat table of elements lowered from [gram](https://github.com/gram-data/tree-sitter-gram) text, with diagnostics. The package is the Rust library [`gram-frame`](https://github.com/gram-data/gram-frame) compiled to WebAssembly (WASI), so it follows exactly the rules the library does. One module serves Node (22.18 or later, the range of `@gram-data/value`) and browsers. ES modules only; type declarations are included.
 
 ```ts
 import { init } from "@gram-data/frame";

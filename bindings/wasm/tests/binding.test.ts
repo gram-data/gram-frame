@@ -52,3 +52,9 @@ test("a very deep document is refused with a diagnostic, and the module stays us
   assert.deepEqual(frame.lower(deep).diagnostics.map((d) => d[0]), ["nesting-too-deep"]);
   assert.equal(frame.lower("(a)").rows.length, 2);
 });
+
+test("integers beyond 64 bits keep the big_integer kind, and those within keep integer", () => {
+  const { rows } = frame.lower("(a {big: 9223372036854775808, hex: 0xFFFFFFFFFFFFFFFFFF, small: 5})");
+  const kinds = Object.fromEntries([...(rows[1]!.props as any).entries].map(([k, v]: [string, any]) => [k, v.kind]));
+  assert.deepEqual(kinds, { big: "big_integer", hex: "big_integer", small: "integer" });
+});

@@ -42,11 +42,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A matrix job reports one check run per entry (`python (3.10)`), so match the job name and its
+          # `name (...)` entries, take the latest run of each, and require at least one and all to succeed.
           for job in rust corpus python wasm; do
-            c=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
-              --jq "[.check_runs[] | select(.name==\"$job\")] | sort_by(.completed_at) | last | .conclusion")
-            echo "CI job $job: $c"
-            [ "$c" = "success" ] || exit 1
+            results=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+              --jq "[.check_runs[] | select(.name==\"$job\" or (.name | startswith(\"$job (\")))]
+                    | group_by(.name) | map(sort_by(.completed_at) | last | .conclusion) | .[]")
+            echo "CI job $job: $(echo $results)"
+            [ -n "$results" ] || exit 1
+            for c in $results; do [ "$c" = "success" ] || exit 1; done
           done
 
   build-binaries:
@@ -139,6 +143,18 @@ jobs:
         with:
           command: sdist
           args: --out dist --manifest-path bindings/python/Cargo.toml
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Build the sdist on a machine without the repository (ADR-011 2.4)
+        run: |
+          # Copy only the archive, outside the checkout, so a path dependency the archive lacks cannot be found.
+          tmp=$(mktemp -d)
+          cp dist/*.tar.gz "$tmp/"
+          cd "$tmp"
+          python -m venv venv
+          venv/bin/pip install ./*.tar.gz
+          venv/bin/python -c "import gram_frame; print(gram_frame.__version__, len(gram_frame.lower('(a)-[:R]->(b)')[0]))"
       - uses: actions/upload-artifact@v7
         with:
           name: sdist
