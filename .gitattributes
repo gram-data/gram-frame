@@ -1,0 +1,4 @@
+# Spans in the conformance corpus are byte offsets, so its files must be checked out byte for byte. A Windows checkout
+# that converts line endings to CRLF shifts every span after the first line (it failed the Windows wheel's corpus run).
+*.gram text eol=lf
+conformance/** -text
