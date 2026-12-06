@@ -10,7 +10,7 @@ rows, diagnostics = gram_frame.lower("(a:A {x: 1})-[:R]->(b)")
 # diagnostics: (code, severity, start, end, line, column, help), start and end are byte offsets
 ```
 
-Property values are `gram_value` objects. Requires Python 3.10 or later.
+Property values are `gram_value` objects. Requires Python 3.10 or later. `lower` raises `UnicodeEncodeError` for a string with a lone surrogate, which has no UTF-8 encoding.
 
 ## Conformance declaration (ADR-008 2.7)
 

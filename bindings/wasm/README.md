@@ -11,7 +11,7 @@ const { rows, diagnostics } = frame.lower("(a:A {x: 1})-[:R]->(b)");
 // diagnostics: [code, severity, start, end, line, column, help]; start and end are UTF-8 byte offsets
 ```
 
-- `lower` throws a `TypeError` for text that contains a lone surrogate: a JavaScript string can hold one, gram text cannot.
+- `lower` throws a `TypeError` for text that contains a lone surrogate: a JavaScript string can hold one, gram text cannot (ADR-011 2.7).
 - In Node the module runs on `node:wasi`, which Node prints an experimental warning for. In a browser, `init(url)` fetches the module (default: next to `index.js`) and uses a built-in shim of the eight WASI functions it imports.
 
 ## Conformance declaration (ADR-008 2.7)

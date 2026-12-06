@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import gram_value as gv
+import pytest
 
 import gram_frame
 
@@ -27,6 +28,12 @@ def test_a_diagnostic_carries_code_severity_byte_span_position_and_help():
     assert (code, severity) == ("unresolved-member", "error")
     assert (start, end) == (19, 26)  # byte offsets: `é` is two bytes, so one more than the character offsets
     assert (line, column) == (2, 6) and help_
+
+
+def test_a_lone_surrogate_is_refused_not_replaced():
+    with pytest.raises(UnicodeEncodeError):
+        gram_frame.lower('(a {k: "\ud800"})')
+    gram_frame.lower('(a {k: "😀"})')  # a character outside the Basic Multilingual Plane is fine
 
 
 def test_the_differential_set_lowers_with_consistent_tables():
