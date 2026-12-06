@@ -3,7 +3,7 @@ id: RFC-001
 title: Frame Model and Core Semantic Rules
 status: accepted
 created: 2026-11-21
-adrs: [ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007]
+adrs: [ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-012]
 ---
 
 # RFC-001: Frame Model and Core Semantic Rules
@@ -27,9 +27,9 @@ Tools that read gram each rebuild semantic rules, because syntax leaves key ques
 
 ## 3. Goals
 
-1. **Flat, identity-keyed frame.** An element table in which every row has a stable handle, an optional user-authored identifier, an ordered list of member references, and a classification fixed when the row is created.
-2. **Deterministic identity rules.** Definitions, references, forward references, duplicate definitions, class conflicts, and anonymous elements each resolve to specified rows and diagnostics.
-3. **Explicit lowering rules.** Class determination from member count and member classes, member ordering, and canonical lowering of multi-hop paths and annotations.
+1. **Flat, identity-keyed frame.** An element table in which every row has a stable handle, an optional user-authored identifier, and an ordered list of member references, with no stored class: a row's classification is derived from its members (5.2).
+2. **Deterministic identity rules.** Definitions, references, forward references, duplicate definitions, and anonymous elements each resolve to specified rows and diagnostics.
+3. **Explicit lowering rules.** The derivation of a row's graph class from its member count and member classes, member ordering, and canonical lowering of multi-hop paths and annotations.
 4. **Profile separation.** A clear line between universal gram semantics (Layer 2, `gram-frame`) and stricter consumer subsets such as property-graph-only profiles.
 5. **Conformance testability.** The frame and its diagnostics are expressible as language-neutral cases: gram text in, expected frame and diagnostics out.
 
@@ -67,6 +67,8 @@ For graph-oriented consumers, `gram-frame` provides a derived **graph classifica
 In the universal frame, a bare parenthesized reference `(a)` or bracket `[a]` resolves to `a` regardless of `a`'s member count — so connecting two composite patterns with an arrow `(c1)-[:NEXT]->(c2)` or restating `()-[r:R]->()` with `(r)` is valid in the structural frame. Restricting arrow endpoints or `(...)` references to 0-member nodes belongs to graph and property-graph profiles.
 
 *Revision, 2026-12-02.* Earlier drafts stored `class` on every row and reported `class-conflict` when `(a)` resolved to a row with members. Because `Frame` is immutable and `gram` is also used for non-graph structures (such as `pattern-rs` trees or poems where a couplet has two members), storing property-graph classes in Layer 2 overspecified the core model. `class` is now a derived graph view (`graph::classify`), and node-only endpoint checks belong to graph/property-graph profiles.
+
+*Revision, 2026-12-06.* Goals 1 to 3 and the alternative of storing the class were rewritten to match the revision above: they still described a stored class and a `class-conflict` diagnostic. The frame's data model (shared members, so not a tree) and the arity view under the graph classes are stated in ADR-012.
 
 ### 5.3 Definitions, references, and errors
 
@@ -106,8 +108,8 @@ The header is read like any other record. A repeated key or a rejected value is 
 
 - **Recursive `Pattern<Subject>` as the sole canonical model.** Rejected: it erases classification, leaves identity reconciliation to every consumer, and forces them to rediscover nodes, relationships, and paths from nested patterns.
 - **Class determined by written form** (arrow means `relationship`, `[x | a, b]` means `sub-graph`). Rejected: patterns with node endpoints would produce different frames depending on spelling, instead of structure alone. Spelling is recorded as provenance.
-- **Class determined by member count alone.** Rejected: a two-member pattern may be a relationship or a collection of non-nodes, and a path is valid only if its members are connected relationships, which needs member classes.
-- **Deriving class on demand instead of storing it.** Rejected: every consumer and conformance case would re-implement the derivation, and rows that disagree with their members could not be reported as malformed.
+- **Graph class determined by member count alone.** Rejected: a two-member pattern may be a relationship or a collection of non-nodes, and a path is valid only if its members are connected relationships, which needs member classes. Member count remains a coarser view under the graph classes (ADR-012).
+- **Storing the class on every row.** Rejected: a frame is immutable and gram also encodes non-graph structures, so a stored graph class fixes one reading of the data and gives every producer and conformance case a column whose edge cases are unsettled. The class is derived (5.2). ADR-012 records when an optional class or arity column could be added, for example by a columnar consumer.
 - **A `path` row without its `relationship` rows.** Rejected: profiles that forbid paths would have to re-derive relationships from the path row.
 - **Merging duplicate definitions, or last-wins on repeated keys.** Rejected: both let invalid documents yield a frame that looks valid, and neither can be recovered by a stricter consumer after the fact.
 - **Encoding property-graph restrictions into universal gram semantics.** Rejected: gram supports annotations, sub-graphs, undirected and bidirectional arrows, and arbitrary subject patterns, and rejecting them universally would invalidate valid documents.
@@ -133,3 +135,4 @@ The header is read like any other record. A repeated key or a rejected value is 
 - [ADR-005](../adr/ADR-005-conformance-case-format.md): Conformance Case Format for Frames
 - [ADR-006](../adr/ADR-006-command-line-tool.md): A Command-Line Tool for Checking and Inspecting Frames
 - [ADR-007](../adr/ADR-007-consumer-profiles.md): Consumer Profiles and Policy Evaluation
+- [ADR-012](../adr/ADR-012-frame-data-model-and-arity-view.md): The Frame's Data Model: Patterns, Shared Members, and the Arity View
