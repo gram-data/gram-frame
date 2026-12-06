@@ -18,6 +18,7 @@ The first release with the Python wheel (`gram-frame` on PyPI) and the npm packa
 
 ### Fixed
 - **`containment-cycle` reported twice:** a row listed twice among the members of a container (`[b | a, a]`) closed the same cycle twice and reported it twice at the same span. It is now one cycle, reported once (`ADR-002` 2.3). Found by a differential run against a second implementation (SPIKE-003).
+- **npm build on macOS:** `npm run build` in `bindings/wasm/` runs `scripts/build-wasm.mjs`, which on macOS finds Homebrew's `llvm` and `wasi-libc` (Apple's clang cannot target wasm) and sets the compiler variables the grammar's C code needs, unless they are already set. A missing wasm target or missing Homebrew packages produce a message naming the fix. Linux behavior is unchanged.
 
 ### Documentation
 - **The frame is not a tree (`ADR-012`):** a row's `members` are row handles, a row can be a member of several rows and can be listed twice by one row, and the only structural rule is that no row contains itself. Consumers should walk members with a visited set. The statement, the arity view (atomic, annotated and general patterns) and the open questions about it are in ADR-012, the library and package READMEs, and the `gram-frame` agent skill. No API, column or corpus change.

@@ -35,7 +35,11 @@ The model is in [ADR-012](https://github.com/gram-data/gram-frame/blob/main/desi
 
 ## Build and test
 
-Needs Rust with the `wasm32-wasip1` target, `clang`, and the wasi-libc headers (Debian/Ubuntu: `apt install clang wasi-libc`; `bindings/wasm/.cargo/config.toml` points at `/usr/include/wasm32-wasi`).
+Needs Rust with the `wasm32-wasip1` target (`rustup target add wasm32-wasip1`), a `clang` that can target wasm, and the wasi-libc headers.
+
+- **Debian/Ubuntu:** `apt install clang wasi-libc`. `bindings/wasm/.cargo/config.toml` points at `/usr/include/wasm32-wasi`.
+- **macOS:** `brew install llvm wasi-libc`. Apple's own clang cannot target wasm; `npm run build` (`scripts/build-wasm.mjs`) finds Homebrew's `llvm` and `wasi-libc` and sets the compiler variables for you.
+- **Elsewhere:** export `CC_wasm32_wasip1`, `AR_wasm32_wasip1` and `CFLAGS_wasm32_wasip1` (`-I<dir with stdio.h>`) before building. Variables already set are never overwritten.
 
 ```bash
 cd bindings/wasm
