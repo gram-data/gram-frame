@@ -4,23 +4,35 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
-### Documentation
-- **The frame is not a tree (`ADR-012`):** a row's `members` are row handles, a row can be a member of several rows and can be listed twice by one row, and the only structural rule is that no row contains itself. Consumers should walk members with a visited set. The statement, the arity view (atomic, annotated and general patterns) and the open questions about it are in ADR-012, the library and package READMEs, and the `gram-frame` agent skill. No API, column or corpus change.
+## [0.1.8] - 2026-12-06
+
+The first release with the Python wheel (`gram-frame` on PyPI) and the npm package (`@gram-data/frame`), built from the same tag as the two crates (`ADR-011`).
 
 ### Added
 - **Python and WebAssembly bindings (`ADR-011`):** `bindings/python/` builds the library as the `gram-frame` wheel (import `gram_frame`; Python 3.10 or later; one stable-ABI wheel per platform and a source distribution), and `bindings/wasm/` builds it as the `@gram-data/frame` npm package (one WASI module for Node 22.18 or later and browsers; ES modules and type declarations). Each runs the conformance corpus in its own host (Python; Node and Chromium) and checks that the shared differential set lowers to well-formed frames. `lower` in the npm package throws a `TypeError` for text with a lone surrogate. Declaration for both: corpus at the release tag, shared-core fidelity, layer 2. CI gains the `python` and `wasm` jobs; `release.yml` checks five manifests against the tag, builds and publishes the wheels, source distribution and npm package, and creates the GitHub Release only if it does not exist.
+- **Shared differential document set (`ADR-009`):** `conformance/differential/documents.jsonl` holds 10,000 random documents (85% with at least one error) that every implementation of the frame runs against the reference, named by its SHA-256 digest in `conformance/differential/README.md`. The generator is `examples/differential_documents.rs` (deterministic and seeded; it covers every value literal form, every shape, and non-ASCII, byte-order-mark, CRLF and truncated text). `tests/differential_set.rs` checks the committed file against the generator, the digest, that every document lowers to a valid frame, and that each promised form appears. Adds the development dependencies `serde_json` and `sha2`; the examples directory is not part of the published crate.
+- **Corpus cases for documents with several problems (`ADR-009` 2.4):** 14 cases pin the rules that two other implementations needed and no ADR stated: property errors inside a dropped duplicate, a definition made invalid by a rejected record, restating arrows inside dropped containers, references that outlive a container dropped for an unresolved member, a header map that repeats a key, and chains with a dropped hop. `ADR-002` 2.5 states the rules.
+- **Nesting limit (`ADR-010`):** a pattern nested more than `MAX_NESTING_DEPTH` (256) levels deep is reported with the new error code `nesting-too-deep` and dropped, with every element that contains it. A pattern directly in the document has depth 1, a member of a bracket or the pattern an annotation applies to is one level deeper than its container, and the hops and endpoints of a relationship chain share the chain's depth. The check is an explicit-stack walk of the syntax tree before lowering, so a document nested tens of thousands of levels deep, which overflowed the stack of a host with less than 8 MB, is now refused quickly instead. A document within the limit lowers as before.
+- **Corpus topic `limits`:** `deep-nesting-at-limit` and `deep-nesting-over-limit`, with the new feature `deep-nesting` and the code `nesting-too-deep` in the vocabulary. Ports whose host cannot nest 256 levels report them as not applicable.
+- `tests/limits.rs`, including a gate that a document at the limit lowers on a 1 MB stack (it runs in release mode; CI runs `cargo test --release --test limits`).
 
 ### Fixed
 - **`containment-cycle` reported twice:** a row listed twice among the members of a container (`[b | a, a]`) closed the same cycle twice and reported it twice at the same span. It is now one cycle, reported once (`ADR-002` 2.3). Found by a differential run against a second implementation (SPIKE-003).
 
-### Added
-- **Shared differential document set (`ADR-009`):** `conformance/differential/documents.jsonl` holds 10,000 random documents (85% with at least one error) that every implementation of the frame runs against the reference, named by its SHA-256 digest in `conformance/differential/README.md`. The generator is `examples/differential_documents.rs` (deterministic and seeded; it covers every value literal form, every shape, and non-ASCII, byte-order-mark, CRLF and truncated text). `tests/differential_set.rs` checks the committed file against the generator, the digest, that every document lowers to a valid frame, and that each promised form appears. Adds the development dependencies `serde_json` and `sha2`; the examples directory is not part of the published crate.
-- **Corpus cases for documents with several problems (`ADR-009` 2.4):** 14 cases pin the rules that two other implementations needed and no ADR stated: property errors inside a dropped duplicate, a definition made invalid by a rejected record, restating arrows inside dropped containers, references that outlive a container dropped for an unresolved member, a header map that repeats a key, and chains with a dropped hop. `ADR-002` 2.5 states the rules.
+### Documentation
+- **The frame is not a tree (`ADR-012`):** a row's `members` are row handles, a row can be a member of several rows and can be listed twice by one row, and the only structural rule is that no row contains itself. Consumers should walk members with a visited set. The statement, the arity view (atomic, annotated and general patterns) and the open questions about it are in ADR-012, the library and package READMEs, and the `gram-frame` agent skill. No API, column or corpus change.
 
-### Added
-- **Nesting limit (`ADR-010`):** a pattern nested more than `MAX_NESTING_DEPTH` (256) levels deep is reported with the new error code `nesting-too-deep` and dropped, with every element that contains it. A pattern directly in the document has depth 1, a member of a bracket or the pattern an annotation applies to is one level deeper than its container, and the hops and endpoints of a relationship chain share the chain's depth. The check is an explicit-stack walk of the syntax tree before lowering, so a document nested tens of thousands of levels deep, which overflowed the stack of a host with less than 8 MB, is now refused quickly instead. A document within the limit lowers as before.
-- **Corpus topic `limits`:** `deep-nesting-at-limit` and `deep-nesting-over-limit`, with the new feature `deep-nesting` and the code `nesting-too-deep` in the vocabulary. Ports whose host cannot nest 256 levels report them as not applicable.
-- `tests/limits.rs`, including a gate that a document at the limit lowers on a 1 MB stack (it runs in release mode; CI runs `cargo test --release --test limits`).
+### Conformance declaration (`ADR-008` 2.7)
+
+Each artifact of this release declares the following. The Python and npm package READMEs state the same declaration with the release tag left general.
+
+| | |
+|---|---|
+| Corpus | `conformance/` of this repository at the tag `v0.1.8` |
+| Differential set | `conformance/differential/documents.jsonl`, SHA-256 `89be4788ac71424a936d8b5faacd7262853595d06081baba175a3daa3f215624`, at the same tag |
+| Fidelity | The library crates: the reference. The Python wheel and the npm package: shared core, the frame and diagnostics are produced by the Rust library itself |
+| Layers | Layer 2 (semantic lowering to the frame, with diagnostics and, in the crates, provenance) |
+| Hosts | Rust; Python 3.10 and 3.13 (CI) and the five release platforms; Node 22 and Chromium |
 
 ## [0.1.7] - 2026-12-03
 
