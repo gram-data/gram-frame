@@ -54,22 +54,26 @@ The view is local, a function of one row, and total, defined for every row. It n
 
 The graph classes of `graph::classify` refine this view, and each lies in one bucket: `node` in arity 0, `annotation` in arity 1, and `relationship`, `path` and `sub-graph` in arity 2 or more. The refinement of arity 2 or more is not local: a `relationship` is two `node` members, and a `path` is relationships that each share an endpoint with the one before it, so it reads the classes of the members and compares endpoint handles. It is computed bottom-up, which the absence of cycles makes possible. The one row outside the correspondence is row 0, which stores no members and is classified `frame`.
 
-### 2.4 Classification stays derived; no new surface
+### 2.4 Classification is derived, not a required column; no new surface yet
 
-A class, an arity, or any other classification is computed from `members` and never stored in the table (RFC-001 5.2). A stored class cannot be removed without breaking every producer and consumer that learned to fill or read it, while a derived view can be added later without breaking anyone. Until the open questions of section 4 are settled:
+A class or an arity is computed from `members`. It is not one of the frame's required columns, and the table every producer must fill and the corpus compares carries none. A required column cannot be removed without breaking every producer and consumer that learned to fill or read it, while a derived view can be added later without breaking anyone. Until the open questions of section 4 are settled:
 
 - no `classify` or `arity` function is added to the public API of the library or to the Python and npm bindings (ADR-011);
-- no class or arity column is added to the frame, and the frame does not gain a derived field;
+- no class or arity column is added to the frame's required columns;
 - no corpus topic for arity is added (ADR-005);
 - `graph::classify` stays as it is, as a refinement of the arity view.
 
-The decision is documentation: this ADR is the place that states the model and that the bindings' READMEs point at.
+This restricts the interchange table, not what is built on it. A columnar store, a DataFrame or Arrow export, or an index may materialize a class or an arity from a frame, and nothing here forbids it. A materialization has no staleness problem, because a lowered frame is immutable. It has a real use at scale: the arity is `len(members)`, which a list column answers natively, but the graph class needs a bottom-up pass over member classes, and a store that filters or groups by class benefits from computing it once and keeping it as a low-cardinality column.
+
+A later ADR may promote a materialization to a normative optional column. The shape such a column would have is already fixed: when present, its value equals what the derivation gives for that row, so a validator can check it the way `Frame::validate` checks the invariants, and a consumer that does not find it derives it. The arity is the safer first candidate, because it is the same for every reading of gram. A graph class is one interpretation, and gram is also used for non-graph structures such as syntax trees and verse (RFC-001 5.2), so a graph class suits an optional or profile-level column, or a binding's columnar export, better than the shared schema. The conditions for that ADR are the answers to 4.1 to 4.4 and a consumer that needs the column.
+
+The decision is otherwise documentation: this ADR is the place that states the model and that the bindings' READMEs point at.
 
 ## 3. Alternatives Considered
 
 3.1. **Describe the frame as a tree with sharing as an exception.** Rejected: sharing is not an exception. Chains need a shared endpoint, references restate an element by handle, and a self-loop lists one row twice. A tree description gives consumers a traversal that is wrong for all of these.
 
-3.2. **Store the class or the arity on each row.** Rejected: a stored value is the choice that cannot be undone, the edge cases in section 4 would be fixed by whatever the first producers wrote, and RFC-001 5.2 already moved the class out of the table for the same reason (the class column was dropped on 2026-12-02).
+3.2. **Make the class or the arity a required column of the frame now.** Rejected for now: a required column is the choice that cannot be undone, the edge cases in section 4 would be fixed by whatever the first producers wrote, and RFC-001 5.2 already moved the class out of the table for the same reason (the class column was dropped on 2026-12-02). This is a timing and scope decision, not a rejection of columns: 2.4 describes the optional column that a columnar consumer may want and the conditions for adding it.
 
 3.3. **Add `classify` and `arity` to the public API and the bindings now.** Not chosen: a function that exists in a published package is a promise, and its result for repeated members, for rows touched by the cascade and for row 0 is undecided. A function can be added later without breaking a release; a function that has to change meaning cannot.
 
@@ -81,7 +85,7 @@ The decision is documentation: this ADR is the place that states the model and t
 
 - Consumers have one statement of the model to read, and they learn from it that a walk needs a visited set. Bindings can name it in their READMEs.
 - The table's invariants are unchanged, so no producer, corpus case or binding changes.
-- Anything that wants the classification now calls `graph::classify` in the Rust library; the Python and npm packages expose none (ADR-011).
+- Anything that wants the classification now calls `graph::classify` in the Rust library; the Python and npm packages expose none (ADR-011). A consumer with a columnar store can materialize a class itself.
 - The exponential unfolding (2.2) is documented, not prevented. The input limits (ADR-010) bound nesting depth and not the size of the unfolded table.
 
 The following are open and decided in a later ADR, before any arity or classification function, class column or corpus topic is added. The current behavior of the library is given for each.
