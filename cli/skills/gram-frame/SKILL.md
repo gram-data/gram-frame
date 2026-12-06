@@ -40,7 +40,7 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 - **A reference inside a relationship or a bracket must resolve to something.** An undefined one inside an arrow becomes an implicit node and a warning. An undefined bare member of a bracket is an error.
 - **A bare arrow may restate a pattern** with the same endpoints: after `(a)-[r:K]->(b)`, writing `(a)-[r]->(b)` is fine; `(a)-[r]->(c)` is an error.
 - **The frame is graph-neutral.** Every row holds `id`, `labels`, `props`, and ordered `members`; graph classes (`node`, `annotation`, `relationship`, `path`, `sub-graph`) are a derived view (`table --graph`).
-- **The frame is not a tree.** `members` are row numbers, so one row can be a member of several rows (two relationships that share a node, or `[x | a]` and `[y | a]`) and can be listed twice by one row (a self-loop). The only structural rule is that no row contains itself, which is `containment-cycle`. When you read a table, follow row numbers rather than assuming each row has one parent, and do not expect a member's row number to be higher or lower than its container's.
+- **The frame is not a tree.** `members` are row numbers, so one row can be a member of several rows (two relationships that share a node, or `[x | a]` and `[y | a]`) and can be listed twice by one row (a self-loop). The only containment rule is that no row contains itself, which is `containment-cycle`; the other table invariants (in-range member numbers, a memberless row 0) still hold. When you read a table, follow row numbers rather than assuming each row has one parent, and do not expect a member's row number to be higher or lower than its container's.
 
 ## Diagnostics and the usual fix
 
@@ -67,7 +67,7 @@ gram-frame table --format json file.gram
 gram-frame table --format gram file.gram       # the corpus notation, one pattern per row
 ```
 
-Row 0 is the frame itself: its record is the document's leading `{...}` header.Row 0 is the frame itself: its record is the document's leading `{...}` header. A row with no members is an atomic pattern, one member an annotated pattern, two or more a general pattern; `--graph` refines these into the graph classes. Check that classes, labels, properties and members are what you meant, especially after a diagnostic dropped an element. Diagnostics go to standard error, and the table still prints.
+Row 0 is the frame itself: its record is the document's leading `{...}` header. A row with no members is an atomic pattern, one member (provisionally an annotated pattern, ADR-012 4.4), two or more a general pattern; `--graph` refines these into the graph classes. Check that classes, labels, properties and members are what you meant, especially after a diagnostic dropped an element. Diagnostics go to standard error, and the table still prints.
 
 `--format gram` names anonymous rows `anon-<row>` and refuses a document that defines an identifier starting with `anon-`.
 

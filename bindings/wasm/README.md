@@ -20,7 +20,7 @@ A row's `members` are row indexes, not nested rows. One row can be a member of s
 - Walk `members` with a visited set, or memoize per row index. Treating members as children visits a shared row once per path, and the unfolded size can be exponential in the size of the table (31 elements can unfold into 2^30 leaves).
 - Row order says nothing about depth: a member can come before or after its container.
 - Rows do not record their parents. Build the inverse index once if you need it.
-- A row is an atomic pattern (no members), an annotated pattern (one member) or a general pattern (two or more); the number of members is the first thing to look at.
+- A row is an atomic pattern (no members), one member (provisionally an annotated pattern, ADR-012 4.4) or a general pattern (two or more); the number of members is the first thing to look at.
 
 The model is in [ADR-012](https://github.com/gram-data/gram-frame/blob/main/design/adr/ADR-012-frame-data-model-and-arity-view.md).
 - In Node the module runs on `node:wasi`, which Node prints an experimental warning for. In a browser, `init(url)` fetches the module (default: next to `index.js`) and uses a built-in shim of the eight WASI functions it imports.

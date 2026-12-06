@@ -28,7 +28,7 @@ Only one consumer is known (`relate-gram`, a property-graph loader), the binding
 
 ### 2.1 A row is a pattern; the frame is a directed acyclic multigraph of rows
 
-Each row is a pattern. Its `members` are row handles, not nested rows. A row may be a member of any number of rows, anonymous or not, and may appear more than once in one row's `members`. The only structural constraint is that no row is reachable from itself (ADR-001 2.4); `containment-cycle` reports a violation (ADR-002 2.3). The frame is therefore a directed acyclic multigraph of rows (a container can list a row twice), and it is not a tree.
+Each row is a pattern. Its `members` are row handles, not nested rows. A row may be a member of any number of rows, anonymous or not, and may appear more than once in one row's `members`. The only containment constraint is that no row is reachable from itself (ADR-001 2.4, which also fixes the other table invariants: in-range handles, unique identifiers and a memberless row 0); `containment-cycle` reports a violation (ADR-002 2.3). The frame is therefore a directed acyclic multigraph of rows (a container can list a row twice), and it is not a tree.
 
 Row 0, the frame row, stores no members and contains every other row implicitly (ADR-001 2.5). It is the root of the unfolding, not a parent recorded in the table.
 
