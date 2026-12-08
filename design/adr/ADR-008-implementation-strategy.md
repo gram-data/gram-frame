@@ -31,7 +31,7 @@ One operation, `lower(text)`, returning the frame and the diagnostics in the lan
 - **Rows,** in table order: `id` (text or none), `labels` (list of text), `props` (a map of `gram-value` values, built with that language's `gram-value` package), `members` (list of row numbers, 0-based, row 0 being the frame row).
 - **Diagnostics,** in the order the library reports them: `code`, `severity`, `start` and `end` as UTF-8 byte offsets, `line`, `column` (1-based) and `help`.
 
-A language that gives text as UTF-16 units (JavaScript) reports offsets in UTF-8 bytes regardless. Provenance is not part of the first binding; adding it is a separate decision (RFC-003 7.6).
+A language that gives text as UTF-16 units (JavaScript) reports offsets in UTF-8 bytes regardless. Provenance was not part of the first binding; ADR-013 adds it to the Python and npm bindings (RFC-003 7.6).
 
 ### 2.3 The artifact per language
 

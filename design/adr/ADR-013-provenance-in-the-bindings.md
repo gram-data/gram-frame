@@ -1,7 +1,7 @@
 ---
 id: ADR-013
 title: Provenance and Diagnostic Detail in the Python and npm Bindings
-status: proposed
+status: accepted
 rfcs: [RFC-003]
 created: 2026-12-08
 ---

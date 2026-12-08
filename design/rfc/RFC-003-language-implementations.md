@@ -154,7 +154,7 @@ SPIKE-004 built a native port and a WebAssembly build of the Rust library, ran b
 
 7.5. **How are releases coordinated?** One version across languages, or independent versions with a stated compatibility. A rule change needs a way to be announced to every implementation at once. Settled by ADR-011 2.3: one version and one tag for the crates, the wheel and the npm package.
 
-7.6. **Which provenance capability does each language ship first?** Frame and diagnostics are needed by every consumer; provenance matters mainly to editing tools. Whether the first batch includes it changes the estimate in 7.3.
+7.6. **Which provenance capability does each language ship first?** Frame and diagnostics are needed by every consumer; provenance matters mainly to editing tools. Whether the first batch includes it changes the estimate in 7.3. Settled by ADR-013 for the Python and npm bindings: both return provenance through a second entry point next to `lower`.
 
 7.7. **Does TypeScript mean Node only, or also the browser?** Settled by ADR-008 2.3: one WebAssembly module serves both (5.7). Open: Node's WASI support is experimental, and a Node-only native addon was not measured.
 
