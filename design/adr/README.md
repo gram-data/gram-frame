@@ -68,3 +68,4 @@ front-matter, no matching body section:
 | [ADR-010](ADR-010-input-limits.md) | Limits on Nesting, Text and Size | accepted | RFC-003 |
 | [ADR-011](ADR-011-binding-location-names-and-releases.md) | Where Bindings Live, What They Are Called, and How They Are Released | accepted | RFC-003 |
 | [ADR-012](ADR-012-frame-data-model-and-arity-view.md) | The Frame's Data Model: Patterns, Shared Members, and the Arity View | proposed | RFC-001 |
+| [ADR-013](ADR-013-provenance-in-the-bindings.md) | Provenance and Diagnostic Detail in the Python and npm Bindings | proposed | RFC-003 |

@@ -3,7 +3,7 @@ id: RFC-003
 title: Implementations in Other Languages
 status: accepted
 created: 2026-12-03
-adrs: [ADR-008, ADR-009, ADR-010, ADR-011]
+adrs: [ADR-008, ADR-009, ADR-010, ADR-011, ADR-013]
 ---
 
 # RFC-003: Implementations in Other Languages
@@ -188,3 +188,4 @@ Questions 7.13 to 7.15 are settled by RFC-002 or by the later RFCs named in the 
 - ADR-009: A Shared Differential Document Set and How the Corpus Grows From It
 - ADR-010: Limits on Nesting, Text and Size
 - ADR-011: Where Bindings Live, What They Are Called, and How They Are Released
+- ADR-013: Provenance and Diagnostic Detail in the Python and npm Bindings
