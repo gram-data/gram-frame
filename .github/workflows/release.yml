@@ -306,5 +306,5 @@ jobs:
           if npm view "@gram-data/frame@$VERSION" version >/dev/null 2>&1; then
             echo "@gram-data/frame $VERSION is already published; skipping."
           else
-            npm publish npm-dist/*.tgz --access public
+            npm publish ./npm-dist/*.tgz --access public
           fi
