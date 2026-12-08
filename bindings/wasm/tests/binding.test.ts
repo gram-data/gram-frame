@@ -58,3 +58,104 @@ test("integers beyond 64 bits keep the big_integer kind, and those within keep i
   const kinds = Object.fromEntries([...(rows[1]!.props as any).entries].map(([k, v]: [string, any]) => [k, v.kind]));
   assert.deepEqual(kinds, { big: "big_integer", hex: "big_integer", small: "integer" });
 });
+
+// ADR-013: lowerWithProvenance
+
+const bytes = (text: string, s: [number, number] | null) => new TextDecoder().decode(new TextEncoder().encode(text).slice(...s!));
+
+test("lowerWithProvenance returns the same rows as lower, one provenance record per row", () => {
+  const text = '(a:A {x: [1, "é"]})-[:R]->(b)';
+  const plain = frame.lower(text);
+  const { rows, provenance } = frame.lowerWithProvenance(text);
+  assert.deepEqual(rows.map((r) => [r.id, r.labels, r.members]), plain.rows.map((r) => [r.id, r.labels, r.members]));
+  assert.equal(provenance.rows.length, rows.length);
+});
+
+test("a row record has byte spans, spelling and arrow", () => {
+  const text = '(a:A {k: "é"})-[:R]->(b)';
+  const { rows, provenance } = frame.lowerWithProvenance(text);
+  const rel = provenance.rows[rows.findIndex((r) => r.labels[0] === "R")]!;
+  assert.equal(rel.spelling, "arrow");
+  assert.deepEqual([rel.arrow!.family, rel.arrow!.direction], ["single", "forward"]);
+  assert.equal(bytes(text, rel.arrow!.span), "-[:R]->"); // byte offsets: é is two bytes, so a UTF-16 slice would be off by one
+  assert.notEqual(rel.arrow!.brackets, null);
+  const node = provenance.rows[rows.findIndex((r) => r.id === "a")]!;
+  assert.equal(bytes(text, node.idSpan), "a");
+  assert.deepEqual(node.labelSeps, [":"]);
+  assert.equal(provenance.rows[0]!.spelling, "frame");
+});
+
+test("property records have key and value spans and items", () => {
+  const text = '(a {k: [1, "x"], m: {z: 2}})';
+  const { provenance } = frame.lowerWithProvenance(text);
+  const k = provenance.props.find((p) => p.key === "k")!;
+  const m = provenance.props.find((p) => p.key === "m")!;
+  assert.equal(bytes(text, k.keySpan), "k");
+  assert.equal(bytes(text, k.valueSpan), '[1, "x"]');
+  assert.deepEqual([k.valueNodeKind, k.sep], ["array", ":"]);
+  assert.deepEqual(k.arrayItems.map((i) => i.nodeKind), ["integer", "string_literal"]);
+  assert.deepEqual(m.mapEntries.map((e) => e.key), ["z"]);
+  assert.equal(bytes(text, m.mapEntries[0]!.valueSpan), "2");
+});
+
+test("string spans cover multi-line strings", () => {
+  const text = "(a {s: ```\nx\ny\n```})";
+  const { provenance } = frame.lowerWithProvenance(text);
+  assert.ok(bytes(text, provenance.stringSpans[0]!).startsWith("```"));
+});
+
+test("a diagnostic carries focusSpan, related and dropped", () => {
+  const text = "(a {x: 1})\n(a {x: 2})";
+  const d = frame.lowerWithProvenance(text).diagnostics.find((x) => x.code === "duplicate-definition")!;
+  assert.deepEqual([d.severity, d.line], ["error", 2]);
+  assert.ok(d.help);
+  assert.equal(bytes(text, d.focusSpan), "a");
+  assert.equal(d.dropped, "node");
+  assert.ok(bytes(text, d.related[0]!.span).startsWith("(a"));
+  assert.deepEqual([d.related[0]!.line, d.related[0]!.column], [1, 1]);
+  const plain = frame.lowerWithProvenance("[x | missing]").diagnostics[0]!;
+  assert.deepEqual([plain.focusSpan, plain.related, plain.dropped], [null, [], null]);
+});
+
+test("provenance is returned for a document with errors", () => {
+  const { rows, diagnostics, provenance } = frame.lowerWithProvenance("(a)\n(a {broken");
+  assert.ok(diagnostics.length > 0);
+  assert.equal(provenance.rows.length, rows.length);
+});
+
+test("lowerWithProvenance refuses a lone surrogate too", () => {
+  assert.throws(() => frame.lowerWithProvenance('(a {k: "\ud800"})'), TypeError);
+  frame.lowerWithProvenance('(a {k: "😀"})');
+});
+
+test("the differential set has well-formed provenance (ADR-013 2.5)", () => {
+  const lines = readFileSync(resolve(root, "conformance/differential/documents.jsonl"), "utf8").split("\n").filter(Boolean);
+  const boundary = (data: Uint8Array, i: number) => i === data.length || (data[i]! & 0xc0) !== 0x80; // not a UTF-8 continuation byte
+  let n = 0;
+  for (const line of lines) {
+    const text = JSON.parse(line) as string;
+    const data = new TextEncoder().encode(text);
+    const check = (s: [number, number] | null) => {
+      if (s === null) return;
+      assert.ok(0 <= s[0] && s[0] <= s[1] && s[1] <= data.length && boundary(data, s[0]) && boundary(data, s[1]), `span ${s} in ${JSON.stringify(text)}`);
+    };
+    const { rows, diagnostics, provenance } = frame.lowerWithProvenance(text);
+    assert.equal(provenance.rows.length, rows.length);
+    for (const r of provenance.rows) {
+      [r.span, r.idSpan, r.docComment, r.recordSpan, r.arrow?.span ?? null, r.arrow?.brackets ?? null, ...r.labelSepSpans, ...r.labelSpans, ...r.mentions].forEach(check);
+    }
+    for (const p of provenance.props) {
+      assert.ok(p.row >= 0 && p.row < rows.length);
+      [p.keySpan, p.sepSpan, p.valueSpan, p.tagSpan, ...p.arrayItems.flatMap((i) => [i.span, i.tagSpan])].forEach(check);
+      for (const e of p.mapEntries) [e.keySpan, e.valueSpan, e.tagSpan, ...e.arrayItems.map((i) => i.span)].forEach(check);
+    }
+    provenance.stringSpans.forEach(check);
+    for (const d of diagnostics) { check(d.focusSpan); d.related.forEach((x) => check(x.span)); }
+    assert.deepEqual(
+      diagnostics.map((d) => [d.code, d.severity, d.start, d.end]),
+      frame.lower(text).diagnostics.map((d) => [d[0], d[1], d[2], d[3]]),
+    );
+    n++;
+  }
+  assert.equal(n, 10000);
+});

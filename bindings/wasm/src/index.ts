@@ -19,12 +19,120 @@ export interface Lowered {
   diagnostics: Diagnostic[];
 }
 
+/** A half-open range of UTF-8 byte offsets into the text passed to `lower`: `[start, end]`. */
+export type Span = [start: number, end: number];
+
+/** How a relationship written in arrow form was spelled (ADR-013 2.2). */
+export interface Arrow {
+  family: "single" | "double" | "squiggle";
+  direction: "forward" | "backward" | "both" | "undirected";
+  /** The arrow token itself. */
+  span: Span;
+  /** The `[...]` inside the arrow token, when present. */
+  brackets: Span | null;
+}
+
+/** How one row was written. `provenance.rows[h]` describes `rows[h]`. */
+export interface RowProvenance {
+  span: Span;
+  spelling: "node" | "arrow" | "bracket" | "path" | "annotation-shorthand" | "bare-reference" | "frame";
+  idSpan: Span | null;
+  arrow: Arrow | null;
+  labelSeps: (":" | "::")[];
+  labelSepSpans: Span[];
+  labelSpans: Span[];
+  docComment: Span | null;
+  /** The header record, on the frame row only. */
+  recordSpan: Span | null;
+  /** Every appearance of the row's identifier that resolved to the row, in source order. */
+  mentions: Span[];
+}
+
+/** One scalar element of a top-level array property value. */
+export interface ItemProvenance {
+  span: Span;
+  /** The `tree-sitter-gram` node kind, such as `integer` or `string_literal`. */
+  nodeKind: string;
+  tagSpan: Span | null;
+}
+
+/** One entry of a map property value. */
+export interface EntryProvenance {
+  key: string;
+  keySpan: Span;
+  valueSpan: Span;
+  valueNodeKind: string;
+  tagSpan: Span | null;
+  arrayItems: ItemProvenance[];
+}
+
+/** How one property was written. */
+export interface PropProvenance {
+  /** The row handle of the property's row. */
+  row: number;
+  key: string;
+  keySpan: Span;
+  sep: ":" | "::";
+  sepSpan: Span;
+  valueSpan: Span;
+  valueNodeKind: string;
+  tagSpan: Span | null;
+  arrayItems: ItemProvenance[];
+  mapEntries: EntryProvenance[];
+}
+
+/** The syntax facts of a lowering: how each row and property was written (ADR-004, ADR-013). */
+export interface Provenance {
+  /** One record per row, indexed by row handle. */
+  rows: RowProvenance[];
+  /** Ordered by row and then by source position. */
+  props: PropProvenance[];
+  /** Every string that contains a line break, in source order. */
+  stringSpans: Span[];
+}
+
+/** A secondary location of a diagnostic, such as where a duplicated identifier was first defined. */
+export interface RelatedSpan {
+  label: string;
+  span: Span;
+  line: number;
+  column: number;
+}
+
+/** A diagnostic as an object, with the fields `lower`'s tuple leaves out. `start` and `end` are UTF-8 byte offsets. */
+export interface DetailedDiagnostic {
+  code: string;
+  severity: "error" | "warning";
+  start: number;
+  end: number;
+  line: number;
+  column: number;
+  help: string;
+  /** The offending identifier token inside `[start, end]`, when the diagnostic names one. */
+  focusSpan: Span | null;
+  related: RelatedSpan[];
+  /** How a dropped element was written, on `duplicate-definition` and `endpoint-conflict`. */
+  dropped: string | null;
+}
+
+export interface LoweredWithProvenance {
+  rows: Row[];
+  diagnostics: DetailedDiagnostic[];
+  provenance: Provenance;
+}
+
 export interface Frame {
   /**
    * Lower gram text to the frame and its diagnostics. Throws a `TypeError` if `text` contains a lone surrogate
    * (a JavaScript string can hold one; gram text is Unicode and cannot).
    */
   lower(text: string): Lowered;
+  /**
+   * Lower once and return the rows `lower` returns, detailed diagnostics and the provenance (ADR-013). Spans are
+   * UTF-8 byte offsets: slice `new TextEncoder().encode(text)`, not the string. Throws a `TypeError` for a lone
+   * surrogate, as `lower` does.
+   */
+  lowerWithProvenance(text: string): LoweredWithProvenance;
 }
 
 interface Exports {
@@ -32,6 +140,7 @@ interface Exports {
   gf_alloc(n: number): number;
   gf_free(p: number, n: number): void;
   gf_lower(p: number, n: number): number;
+  gf_lower_with_provenance(p: number, n: number): number;
   gf_result_len(): number;
   _initialize?: () => void;
 }
@@ -63,20 +172,28 @@ function hasLoneSurrogate(text: string): boolean {
 function wrap(x: Exports): Frame {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
+  /** Move the text in, call `fn`, and read the JSON result out. */
+  function call(fn: (p: number, n: number) => number, text: string): any {
+    if (hasLoneSurrogate(text)) throw new TypeError("gram text must not contain a lone surrogate");
+    const input = enc.encode(text);
+    const p = x.gf_alloc(input.length);
+    new Uint8Array(x.memory.buffer, p, input.length).set(input);
+    const q = fn(p, input.length);
+    const n = x.gf_result_len();
+    const json = dec.decode(new Uint8Array(x.memory.buffer, q, n));
+    x.gf_free(q, n);
+    x.gf_free(p, input.length);
+    return JSON.parse(json);
+  }
+  const toRows = (j: any): Row[] => j.rows.map((r: any) => ({ id: r.id, labels: r.labels, props: toValue(r.props), members: r.members }));
   return {
     lower(text) {
-      if (hasLoneSurrogate(text)) throw new TypeError("gram text must not contain a lone surrogate");
-      const input = enc.encode(text);
-      const p = x.gf_alloc(input.length);
-      new Uint8Array(x.memory.buffer, p, input.length).set(input);
-      const q = x.gf_lower(p, input.length);
-      const n = x.gf_result_len();
-      const json = dec.decode(new Uint8Array(x.memory.buffer, q, n));
-      x.gf_free(q, n);
-      x.gf_free(p, input.length);
-      const j = JSON.parse(json);
-      const rows: Row[] = j.rows.map((r: any) => ({ id: r.id, labels: r.labels, props: toValue(r.props), members: r.members }));
-      return { rows, diagnostics: j.diags as Diagnostic[] };
+      const j = call(x.gf_lower, text);
+      return { rows: toRows(j), diagnostics: j.diags as Diagnostic[] };
+    },
+    lowerWithProvenance(text) {
+      const j = call(x.gf_lower_with_provenance, text);
+      return { rows: toRows(j), diagnostics: j.diags as DetailedDiagnostic[], provenance: j.provenance as Provenance };
     },
   };
 }
