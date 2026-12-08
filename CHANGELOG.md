@@ -4,6 +4,9 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+### Added
+- **npm: `lowerWithProvenance` (`ADR-013`):** returns `{ rows, diagnostics, provenance }` from one lowering, as the Python binding's `lower_with_provenance` does: detailed diagnostics (`focusSpan`, `related`, `dropped`) and a provenance with one record per row, one per property and the multi-line string spans, mirroring the Rust `Provenance` with the Rust names in `camelCase` and `[start, end]` UTF-8 byte spans. `lower` is unchanged. The WASI module gains the export `gf_lower_with_provenance`. The corpus runner compares provenance for the 14 cases that have a `provenance.gram`, in Node and in Chromium, and the differential run checks every span of the 10,000 documents.
+
 ## [0.1.8] - 2026-12-06
 
 The first release with the Python wheel (`gram-frame` on PyPI) and the npm package (`@gram-data/frame`), built from the same tag as the two crates (`ADR-011`).

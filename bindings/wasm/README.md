@@ -13,6 +13,32 @@ const { rows, diagnostics } = frame.lower("(a:A {x: 1})-[:R]->(b)");
 
 - `lower` throws a `TypeError` for text that contains a lone surrogate: a JavaScript string can hold one, gram text cannot (ADR-011 2.7).
 
+## Provenance
+
+`lower` returns the frame and basic diagnostics. `lowerWithProvenance` lowers the same text once and also returns how it was written (ADR-013):
+
+```ts
+const { rows, diagnostics, provenance } = frame.lowerWithProvenance(text);
+// rows: the same objects as lower
+// diagnostics: objects with code, severity, start, end, line, column, help,
+//              focusSpan, related ({ label, span, line, column }) and dropped
+// provenance.rows: one record per row, by handle (span, spelling, idSpan, arrow, labelSeps,
+//                  labelSepSpans, labelSpans, docComment, recordSpan, mentions)
+// provenance.props: one record per property (row, key, keySpan, sep, sepSpan, valueSpan,
+//                   valueNodeKind, tagSpan, arrayItems, mapEntries)
+// provenance.stringSpans: the spans of strings that contain a line break
+```
+
+A span is `[start, end]` in **UTF-8 byte offsets**, the unit the diagnostics already use. A JavaScript string indexes UTF-16 code units, so slice the encoded text, not the string:
+
+```ts
+const data = new TextEncoder().encode(text);
+const arrow = provenance.rows[handle].arrow!;
+new TextDecoder().decode(data.slice(arrow.span[0], arrow.span[1]));   // "-[:R]->"
+```
+
+Provenance is returned for documents with errors too, aligned to the partial frame. A dropped element has no provenance record; its diagnostic's `dropped` says how it was written. Use `lower` when you do not need any of this. `lowerWithProvenance` throws the same `TypeError` for a lone surrogate.
+
 ## The frame is not a tree
 
 A row's `members` are row indexes, not nested rows. One row can be a member of several rows, and can appear twice in one row's `members` (a self-loop `(a)-[r:R]->(a)` lists `a` twice), so the frame is a directed acyclic graph of rows, never a tree. Rows are never copied: reaching a row by two paths reaches the same row.
@@ -31,7 +57,7 @@ The model is in [ADR-012](https://github.com/gram-data/gram-frame/blob/main/desi
 |---|---|
 | Corpus | `conformance/` of this repository at the tag `vX.Y.Z` of the release, run in Node and in Chromium |
 | Fidelity | Shared core: the frame and diagnostics are produced by the Rust library itself |
-| Layers | Layer 2 (semantic lowering to the frame and diagnostics) |
+| Layers | Layer 2 (semantic lowering to the frame, diagnostics and provenance) |
 
 ## Build and test
 
