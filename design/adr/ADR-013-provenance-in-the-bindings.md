@@ -16,9 +16,9 @@ Lowering a gram document produces three things: the **frame** (a flat table of r
 - A diagnostic is the tuple `(code, severity, start, end, line, column, help)` in both.
 - Nothing of provenance is returned. Three diagnostic fields are also dropped: `focus_span` (the identifier token inside `span`), `related` (secondary locations, such as where a duplicated identifier was first defined) and `dropped` (how a dropped element was written, which is the only record of it, since a dropped element has no row and no provenance).
 
-A tool that reports problems at the arrow or the array that caused them, or that edits a file in place, cannot work from the frame alone. The Relate profile and fixer in `relate-gram` read provenance at six places and map `focus_span`, `related` and `dropped` to their error positions. A feasibility probe in `relate-gram` (SPIKE-009) installed the published 0.1.8 packages on Python 3.14 and Node 24, loaded a graph through the frame, and found the missing provenance to be the one blocker: it can check and load, but it cannot report the positions of rejections such as a relationship with no type, or fix a file. The request is gram-frame issue 21.
+A tool that reports problems at the arrow or the array that caused them, or that edits a file in place, cannot work from the frame alone. `relate-gram`, a tool that validates gram against the rules of the Relate database and loads it there, has a profile and a fixer that read provenance at six places and map `focus_span`, `related` and `dropped` to their error positions. A feasibility probe in `relate-gram` (SPIKE-009) installed the published 0.1.8 packages on Python 3.14 and Node 24, loaded a graph through the frame, and found the missing provenance to be the one blocker: it can check and load, but it cannot report the positions of rejections such as a relationship with no type, or fix a file. The request is gram-frame issue 21.
 
-Three constraints shape the answer. Returning provenance on every call would make every caller pay for it: on the corpus inputs, the CLI's JSON output (`gram-frame table --format json`) grows from about 46 KB to about 88 KB when provenance is added, and the npm package moves results as JSON. The existing `lower` is released and its callers unpack the row and diagnostic tuples by position. And the bindings carry no semantics of their own, so whatever they return must be the library's own records, not a reinterpretation.
+Three constraints shape the answer. Returning provenance on every call would make every caller pay for it: on the corpus inputs, the command-line tool's JSON output (`gram-frame table --format json`) roughly doubles, from about 46 KB to about 88 KB, when provenance is added (the figure varies with document shape), and the npm package moves results as JSON. The existing `lower` is released and its callers unpack the row and diagnostic tuples by position. And the bindings carry no semantics of their own, so whatever they return must be the library's own records, not a reinterpretation.
 
 RFC-003 asked which provenance capability each language ships first (7.6), and ADR-008 left provenance out of the first binding as a separate decision. This ADR makes it for both bindings.
 
@@ -37,7 +37,7 @@ Both take the same text, apply the same input rules as `lower` (the lone-surroga
 
 `provenance` has three members:
 
-- `rows`: a list with one record per frame row, **indexed by row handle**, so `provenance.rows[h]` describes `rows[h]`. The library guarantees one record per row.
+- `rows`: a list with one record per frame row, **indexed by row handle**, so `provenance.rows[h]` describes `rows[h]`. The library guarantees one record per row. Provenance is returned for documents with errors too, aligned to the partial frame (ADR-003).
 - `props`: one record per property, ordered by row and then by source position, each carrying its row handle in `row`.
 - `string_spans`: the spans of every string that contains a line break, in source order.
 
@@ -76,7 +76,7 @@ The change is additive and ships in the next release under ADR-011 2.3 (one vers
 
 ## 3. Alternatives Considered
 
-3.1. **Return provenance from `lower` itself.** Rejected: it changes a released result, so callers that unpack the tuples by position break, and every caller pays for provenance it does not read. The CLI's JSON roughly doubles in size with provenance (46 KB to 88 KB on the corpus inputs), and the npm package would parse that on every call.
+3.1. **Return provenance from `lower` itself.** Rejected: it changes a released result, so callers that unpack the tuples by position break, and every caller pays for provenance it does not read. The command-line tool's JSON roughly doubles with provenance (46 KB to 88 KB on the corpus inputs; the npm module's own JSON has not been measured), and the npm package would parse it on every call.
 
 3.2. **A flag on `lower` that adds provenance to the result.** Rejected: the return shape would depend on a boolean, which type checkers and TypeScript declarations model poorly.
 
@@ -86,9 +86,11 @@ The change is additive and ships in the next release under ADR-011 2.3 (one vers
 
 3.5. **A lazy result object with query methods (`lowered.row_provenance(h)`).** Rejected for now: the WebAssembly module would have to keep the lowered result alive across calls and free it explicitly, which is new lifetime management for little gain at present document sizes. The flat records of 2.2 can be put behind such an object later without breaking them (4.1).
 
-3.6. **Only the fields `relate-gram` reads.** Rejected: the field set is ADR-004's table, and a rule of "all of it, in the library's names" leaves no per-consumer decisions to repeat and no second list to keep in step with `Provenance`.
+3.6. **Only the fields that `relate-gram` (the first consumer) reads.** Rejected: the field set is ADR-004's table, and a rule of "all of it, in the library's names" leaves no per-consumer decisions to repeat and no second list to keep in step with `Provenance`.
 
-3.7. **Call the command-line tool and read its JSON (`table --format json --provenance`).** Rejected for ports: it spawns a process per document, its diagnostic ranges are UTF-16 line and character positions rather than byte spans, and its JSON omits several provenance fields (`id_span`, the label and separator spans, `sep`, `doc_comment`).
+3.7. **Extend the diagnostic tuple to ten fields.** Rejected: three of the new fields are optional or lists, and positional access to ten fields is error-prone. Rows keep their tuple so that `rows` is identical in both calls.
+
+3.8. **Call the command-line tool and read its JSON (`table --format json --provenance`).** Rejected for ports: it spawns a process per document, its diagnostic ranges are UTF-16 line and character positions rather than byte spans, and its JSON omits several provenance fields (`id_span`, the label and separator spans, `sep`, `doc_comment`).
 
 ## 4. Consequences
 
@@ -97,6 +99,7 @@ The change is additive and ships in the next release under ADR-011 2.3 (one vers
 - A `relate-gram` port in either language can be the Relate profile, the Cypher loader and the exporter without a reader of its own, and the fixer can follow, since the fixer reads arrows, tag spans, array items and string spans. Tagged-value handling in `relate-gram` is its own work and unaffected.
 - Dropped elements still have no provenance record (ADR-004 2.3); `dropped` on the diagnostic remains the only record of how they were written.
 - ADR-008's statement that provenance is not part of the first binding is superseded for bindings by this ADR once it is accepted; the sentence should then point here.
+- Each binding's corpus runner gains a renderer for the provenance nodes of ADR-005 2.6 (new test code in Python and TypeScript); that is follow-up work.
 - The READMEs of both bindings and the release declaration change, and each gains an example of reading text by a byte span.
 - The CLI JSON writes `label_separators` for the field ADR-004 calls `label_seps`. The bindings follow ADR-004, so the two differ in one name (4.2).
 
