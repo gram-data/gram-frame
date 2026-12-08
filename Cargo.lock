@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "gram-frame"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "gram-value",
  "serde_json",
@@ -211,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "gram-frame-cli"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "clap",
  "gram-diagnostics",

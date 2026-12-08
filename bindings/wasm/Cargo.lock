@@ -41,7 +41,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "gram-frame"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "gram-value",
  "tree-sitter",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "gram-frame-wasm"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "gram-frame",
  "gram-value",

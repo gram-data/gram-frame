@@ -1,6 +1,6 @@
 [package]
 name = "gram-frame-cli"
-version = "0.1.8"
+version = "0.1.9"
 edition = "2021"
 rust-version = "1.75"
 description = "The gram-frame command: check gram files and inspect their frames"
@@ -16,7 +16,7 @@ name = "gram-frame"
 path = "src/main.rs"
 
 [dependencies]
-gram-frame = { path = "..", version = "0.1.8" }
+gram-frame = { path = "..", version = "0.1.9" }
 gram-value = "0.2.0"
 gram-diagnostics = "0.7"
 clap = { version = "4", features = ["derive"] }
