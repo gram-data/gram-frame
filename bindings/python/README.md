@@ -10,6 +10,32 @@ rows, diagnostics = gram_frame.lower("(a:A {x: 1})-[:R]->(b)")
 # diagnostics: (code, severity, start, end, line, column, help), start and end are byte offsets
 ```
 
+## Provenance
+
+`lower` returns the frame and basic diagnostics. `lower_with_provenance` lowers the same text once and also returns how it was written (ADR-013):
+
+```python
+rows, diagnostics, provenance = gram_frame.lower_with_provenance(text)
+# rows: the same tuples as lower
+# diagnostics: records with code, severity, start, end, line, column, help,
+#              focus_span, related (label, span, line, column) and dropped
+# provenance.rows: one record per row, by handle (span, spelling, id_span, arrow, label_seps,
+#                  label_sep_spans, label_spans, doc_comment, record_span, mentions)
+# provenance.props: one record per property (row, key, key_span, sep, sep_span, value_span,
+#                   value_node_kind, tag_span, array_items, map_entries)
+# provenance.string_spans: the spans of strings that contain a line break
+```
+
+Records have named attributes (`types.SimpleNamespace`). A span is a `(start, end)` tuple of **UTF-8 byte offsets**, the unit the diagnostics already use, so slice the encoded text, not the `str`:
+
+```python
+data = text.encode("utf-8")
+arrow = provenance.rows[handle].arrow
+data[arrow.span[0]:arrow.span[1]].decode("utf-8")   # '-[:R]->'
+```
+
+Provenance is returned for documents with errors too, aligned to the partial frame. A dropped element has no provenance record; its diagnostic's `dropped` says how it was written. Use `lower` when you do not need any of this.
+
 Property values are `gram_value` objects. Requires Python 3.10 or later. `lower` raises `UnicodeEncodeError` for a string with a lone surrogate, which has no UTF-8 encoding.
 
 ## The frame is not a tree
@@ -29,7 +55,7 @@ The model is in [ADR-012](https://github.com/gram-data/gram-frame/blob/main/desi
 |---|---|
 | Corpus | `conformance/` of this repository at the tag `vX.Y.Z` of the release |
 | Fidelity | Shared core: the frame and diagnostics are produced by the Rust library itself |
-| Layers | Layer 2 (semantic lowering to the frame and diagnostics) |
+| Layers | Layer 2 (semantic lowering to the frame, diagnostics and provenance) |
 
 ## Build and test
 
