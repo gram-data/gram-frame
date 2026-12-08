@@ -4,6 +4,9 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+### Added
+- **A test that keeps the bindings' provenance in step with Rust (`ADR-013` 4):** `bindings/provenance-fields.json` lists every field of the Rust provenance and diagnostic types and the binding fields that carry it. A unit test in `src/provenance.rs` fails when a Rust field is missing from the manifest, and the Python and npm tests fail when a record does not carry exactly the manifest's fields. Test code only; no change to any released API.
+
 ## [0.1.9] - 2026-12-08
 
 Provenance and diagnostic detail in the Python wheel and the npm package, so a tool that reports problems at the arrow or the array that caused them, or edits a file in place, can be written on the bindings (`ADR-013`, gram-frame issue 21). Additive: `lower` and everything 0.1.8 returned are unchanged.

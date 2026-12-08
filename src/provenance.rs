@@ -225,3 +225,54 @@ impl Provenance {
         &self.props[start..end]
     }
 }
+
+/// ADR-013 4: the bindings must marshal every field of these types. `bindings/provenance-fields.json` lists each
+/// field and the binding fields that carry it; the destructuring patterns below name every field (no `..`), so
+/// adding one to a Rust type fails to compile here until it is listed, and the lists must match the manifest.
+#[cfg(test)]
+mod binding_fields {
+    use super::*;
+    use crate::diagnostic::{Diagnostic, RelatedSpan};
+
+    macro_rules! fields {
+        ($ty:ident { $($f:ident),* $(,)? }) => {{
+            #[allow(dead_code)]
+            fn exhaustive(v: &$ty) {
+                let $ty { $($f: _),* } = v;
+            }
+            (stringify!($ty), vec![$(stringify!($f)),*])
+        }};
+    }
+
+    #[test]
+    fn the_binding_manifest_lists_every_field_of_the_rust_types() {
+        let manifest: serde_json::Value =
+            serde_json::from_str(include_str!("../bindings/provenance-fields.json")).unwrap();
+        let types = [
+            fields!(Provenance { rows, props, string_spans }),
+            fields!(RowProvenance {
+                span, spelling, id_span, arrow, label_seps, label_sep_spans, label_spans, doc_comment, record_span,
+                mentions
+            }),
+            fields!(Arrow { family, direction, span, brackets }),
+            fields!(ItemProvenance { span, node_kind, tag_span }),
+            fields!(EntryProvenance { key, key_span, value_span, value_node_kind, tag_span, array_items }),
+            fields!(PropProvenance {
+                row, key, key_span, sep, sep_span, value_span, value_node_kind, tag_span, array_items, map_entries
+            }),
+            fields!(Diagnostic { code, severity, span, focus_span, line, column, message, help, related, dropped }),
+            fields!(RelatedSpan { label, span, line, column }),
+        ];
+        for (name, mut rust) in types {
+            let entry = manifest[name].as_object().unwrap_or_else(|| panic!("{name} is missing from the manifest"));
+            let mut listed: Vec<&str> = entry.keys().map(String::as_str).collect();
+            rust.sort_unstable();
+            listed.sort_unstable();
+            assert_eq!(rust, listed, "{name}: the manifest and the Rust type list different fields");
+        }
+        let known = ["Provenance", "RowProvenance", "Arrow", "ItemProvenance", "EntryProvenance", "PropProvenance", "Diagnostic", "RelatedSpan"];
+        for key in manifest.as_object().unwrap().keys().filter(|k| !k.starts_with('_')) {
+            assert!(known.contains(&key.as_str()), "the manifest lists {key}, which this test does not check");
+        }
+    }
+}
