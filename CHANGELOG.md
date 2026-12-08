@@ -4,9 +4,28 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-08
+
+Provenance and diagnostic detail in the Python wheel and the npm package, so a tool that reports problems at the arrow or the array that caused them, or edits a file in place, can be written on the bindings (`ADR-013`, gram-frame issue 21). Additive: `lower` and everything 0.1.8 returned are unchanged.
+
 ### Added
 - **Python: `lower_with_provenance` (`ADR-013`):** returns `(rows, diagnostics, provenance)` from one lowering. `rows` is what `lower` returns; each diagnostic is a record that adds `focus_span`, `related` and `dropped`; `provenance` holds one record per row, one per property (with array items and map entries) and the spans of multi-line strings, mirroring the Rust `Provenance`, with UTF-8 byte spans. `lower` is unchanged. The binding's corpus runner now compares provenance for the 14 cases that have a `provenance.gram`, and the differential run checks that every span of the 10,000 documents lies inside the text on character boundaries.
 - **npm: `lowerWithProvenance` (`ADR-013`):** returns `{ rows, diagnostics, provenance }` from one lowering, as the Python binding's `lower_with_provenance` does: detailed diagnostics (`focusSpan`, `related`, `dropped`) and a provenance with one record per row, one per property and the multi-line string spans, mirroring the Rust `Provenance` with the Rust names in `camelCase` and `[start, end]` UTF-8 byte spans. `lower` is unchanged. The WASI module gains the export `gf_lower_with_provenance`. The corpus runner compares provenance for the 14 cases that have a `provenance.gram`, in Node and in Chromium, and the differential run checks every span of the 10,000 documents.
+
+### Documentation
+- **`ADR-013` accepted:** the decision, its alternatives and its open questions (a lazy result object, the CLI JSON's `label_separators` name, a UTF-16 helper for JavaScript, doc-comment comparison). `RFC-003` 7.6 (which provenance capability each language ships first) is settled for the bindings.
+
+### Conformance declaration (`ADR-008` 2.7)
+
+Each artifact of this release declares the following. The Python and npm package READMEs state the same declaration with the release tag left general.
+
+| | |
+|---|---|
+| Corpus | `conformance/` of this repository at the tag `v0.1.9` |
+| Differential set | `conformance/differential/documents.jsonl`, SHA-256 `89be4788ac71424a936d8b5faacd7262853595d06081baba175a3daa3f215624`, at the same tag |
+| Fidelity | The library crates: the reference. The Python wheel and the npm package: shared core, the frame, diagnostics and provenance are produced by the Rust library itself |
+| Layers | Layer 2 (semantic lowering to the frame, with diagnostics and provenance). In the Python wheel and the npm package provenance is returned by `lower_with_provenance` and `lowerWithProvenance`, and the corpus's `provenance.gram` cases pass in both |
+| Hosts | Rust; Python 3.10 and 3.13 (CI) and the five release platforms; Node 22 and Chromium |
 
 ## [0.1.8] - 2026-12-06
 
