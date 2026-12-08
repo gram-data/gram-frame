@@ -159,3 +159,37 @@ test("the differential set has well-formed provenance (ADR-013 2.5)", () => {
   }
   assert.equal(n, 10000);
 });
+
+test("every Rust provenance field is marshalled", () => {
+  // Each record carries exactly the fields of bindings/provenance-fields.json, in camelCase (ADR-013 4). The Rust
+  // side of the manifest is checked by src/provenance.rs, so a field added to a Rust type fails there until the
+  // manifest lists it, and fails here until this package returns it.
+  const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+  const manifest = JSON.parse(readFileSync(resolve(root, "bindings/provenance-fields.json"), "utf8")) as Record<string, Record<string, string[] | null>>;
+  const expected = new Map<string, string[]>();
+  for (const [name, fields] of Object.entries(manifest)) {
+    if (name.startsWith("_")) continue;
+    expected.set(name, Object.values(fields).flatMap((b) => (b ?? []).map(camel)).sort());
+  }
+  const text = '(a {x: 1, k: [1, "y"], m: {z: [2]}})-[:R]->(b)\n(a {x: 2})';
+  const { diagnostics, provenance } = frame.lowerWithProvenance(text);
+  const props = provenance.props;
+  const entries = props.flatMap((p) => p.mapEntries);
+  const items = [...props.flatMap((p) => p.arrayItems), ...entries.flatMap((e) => e.arrayItems)];
+  const dup = diagnostics.find((d) => d.code === "duplicate-definition")!;
+  const seen: [string, object[]][] = [
+    ["Provenance", [provenance]],
+    ["RowProvenance", provenance.rows],
+    ["Arrow", provenance.rows.flatMap((r) => (r.arrow ? [r.arrow] : []))],
+    ["ItemProvenance", items],
+    ["EntryProvenance", entries],
+    ["PropProvenance", props],
+    ["Diagnostic", diagnostics],
+    ["RelatedSpan", dup.related],
+  ];
+  assert.deepEqual(seen.map(([n]) => n).sort(), [...expected.keys()].sort());
+  for (const [name, records] of seen) {
+    assert.ok(records.length > 0, `the sample document has no ${name}`);
+    for (const record of records) assert.deepEqual(Object.keys(record).sort(), expected.get(name), name);
+  }
+});

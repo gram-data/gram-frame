@@ -170,3 +170,40 @@ def test_the_differential_set_has_well_formed_provenance():
         assert [(d.code, d.severity, d.start, d.end) for d in diags] == [(c, sv, a, b) for c, sv, a, b, *_ in gram_frame.lower(text)[1]]
         n += 1
     assert n == 10_000
+
+
+def test_every_rust_provenance_field_is_marshalled():
+    """Each record carries exactly the fields of `bindings/provenance-fields.json` (ADR-013 4).
+
+    The Rust side of the manifest is checked by `src/provenance.rs`, so a field added to a Rust type fails there
+    until the manifest lists it, and fails here until this binding returns it.
+    """
+    manifest = json.loads((Path(__file__).resolve().parents[2] / "provenance-fields.json").read_text())
+    expected = {
+        name: {b for binding in fields.values() for b in (binding or [])}
+        for name, fields in manifest.items()
+        if not name.startswith("_")
+    }
+    text = '(a {x: 1, k: [1, "y"], m: {z: [2]}})-[:R]->(b)\n(a {x: 2})'
+    _, diags, prov = gram_frame.lower_with_provenance(text)
+    props = prov.props
+    assert any(p.array_items for p in props) and any(p.map_entries for p in props)
+    entries = [e for p in props for e in p.map_entries]
+    items = [i for p in props for i in p.array_items] + [i for e in entries for i in e.array_items]
+    arrows = [r.arrow for r in prov.rows if r.arrow is not None]
+    dup = next(d for d in diags if d.code == "duplicate-definition")
+    seen = {
+        "Provenance": [prov],
+        "RowProvenance": prov.rows,
+        "Arrow": arrows,
+        "ItemProvenance": items,
+        "EntryProvenance": entries,
+        "PropProvenance": props,
+        "Diagnostic": diags,
+        "RelatedSpan": dup.related,
+    }
+    assert set(seen) == set(expected)
+    for name, records in seen.items():
+        assert records, f"the sample document has no {name}"
+        for record in records:
+            assert set(vars(record)) == expected[name], name

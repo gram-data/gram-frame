@@ -1,0 +1,69 @@
+{
+  "_comment": "Every field of the Rust provenance and diagnostic types and the binding field names that carry it (ADR-013 4). Names are the Python spelling; the npm package spells them in camelCase. null means the field is deliberately not marshalled. src/provenance.rs checks this file against the Rust types, and each binding's tests check their records against it, so a field added in Rust fails a test until the bindings marshal it and this file says so.",
+  "Provenance": {
+    "rows": ["rows"],
+    "props": ["props"],
+    "string_spans": ["string_spans"]
+  },
+  "RowProvenance": {
+    "span": ["span"],
+    "spelling": ["spelling"],
+    "id_span": ["id_span"],
+    "arrow": ["arrow"],
+    "label_seps": ["label_seps"],
+    "label_sep_spans": ["label_sep_spans"],
+    "label_spans": ["label_spans"],
+    "doc_comment": ["doc_comment"],
+    "record_span": ["record_span"],
+    "mentions": ["mentions"]
+  },
+  "Arrow": {
+    "family": ["family"],
+    "direction": ["direction"],
+    "span": ["span"],
+    "brackets": ["brackets"]
+  },
+  "ItemProvenance": {
+    "span": ["span"],
+    "node_kind": ["node_kind"],
+    "tag_span": ["tag_span"]
+  },
+  "EntryProvenance": {
+    "key": ["key"],
+    "key_span": ["key_span"],
+    "value_span": ["value_span"],
+    "value_node_kind": ["value_node_kind"],
+    "tag_span": ["tag_span"],
+    "array_items": ["array_items"]
+  },
+  "PropProvenance": {
+    "row": ["row"],
+    "key": ["key"],
+    "key_span": ["key_span"],
+    "sep": ["sep"],
+    "sep_span": ["sep_span"],
+    "value_span": ["value_span"],
+    "value_node_kind": ["value_node_kind"],
+    "tag_span": ["tag_span"],
+    "array_items": ["array_items"],
+    "map_entries": ["map_entries"]
+  },
+  "Diagnostic": {
+    "code": ["code"],
+    "severity": ["severity"],
+    "span": ["start", "end"],
+    "focus_span": ["focus_span"],
+    "line": ["line"],
+    "column": ["column"],
+    "message": null,
+    "help": ["help"],
+    "related": ["related"],
+    "dropped": ["dropped"]
+  },
+  "RelatedSpan": {
+    "label": ["label"],
+    "span": ["span"],
+    "line": ["line"],
+    "column": ["column"]
+  }
+}

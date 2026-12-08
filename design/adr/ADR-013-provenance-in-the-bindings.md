@@ -94,7 +94,7 @@ The change is additive and ships in the next release under ADR-011 2.3 (one vers
 
 ## 4. Consequences
 
-- The binding surface grows and must follow `Provenance`: a field added to the Rust type needs a matching binding change. A test that fails when a field of the Rust provenance types is not marshalled would keep this honest; it is follow-up work.
+- The binding surface grows and must follow `Provenance`: a field added to the Rust type needs a matching binding change. A manifest, `bindings/provenance-fields.json`, lists every field of the Rust provenance and diagnostic types and the binding fields that carry it. A unit test in `src/provenance.rs` fails to compile or to pass when a Rust field is missing from the manifest, and each binding's tests fail when a record does not carry exactly the manifest's fields, so a new field cannot reach one side alone.
 - `lower_with_provenance` costs more than `lower` in time and, for the npm package, in JSON size. Callers that only need rows and diagnostics keep `lower`.
 - A `relate-gram` port in either language can be the Relate profile, the Cypher loader and the exporter without a reader of its own, and the fixer can follow, since the fixer reads arrows, tag spans, array items and string spans. Tagged-value handling in `relate-gram` is its own work and unaffected.
 - Dropped elements still have no provenance record (ADR-004 2.3); `dropped` on the diagnostic remains the only record of how they were written.
