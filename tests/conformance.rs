@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const GRAMMAR_VERSION: &str = "0.7.0";
+const GRAMMAR_VERSION: &str = "0.8.0";
 
 /// Features this producer does not support. A Layer 2 producer supports every feature.
 const UNSUPPORTED_FEATURES: &[&str] = &[];

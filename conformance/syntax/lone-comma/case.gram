@@ -1,0 +1,1 @@
+(case:Case {name: "A comma with no item before it is still a syntax error", features: [trailing-comma]})

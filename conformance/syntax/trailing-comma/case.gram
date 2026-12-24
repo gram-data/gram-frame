@@ -1,0 +1,1 @@
+(case:Case {name: "A record, map or array may end with one comma, which is not reported", features: [trailing-comma, header-record]})

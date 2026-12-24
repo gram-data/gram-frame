@@ -1,0 +1,1 @@
+(case:Case {name: "Two commas in a row are still a syntax error", features: [trailing-comma]})
