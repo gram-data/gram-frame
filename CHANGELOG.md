@@ -4,6 +4,9 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+### Changed
+- **`tree-sitter-gram` 0.8.0:** a record (including the header record), a map or an array may now end with one trailing comma (`{a: 1,}`, `[1, 2,]`), which was a syntax error before. It lowers to the same frame as without the comma and is not reported: it is a matter of style, which `gram lint` covers with its `trailing-comma` warning. A doubled or lone comma is still a `syntax-error`. The corpus adds the feature `trailing-comma` and three cases for it, and `conformance/GRAMMAR_VERSION` is 0.8.0. A producer on an earlier grammar reports those cases as not applicable.
+
 ### Added
 - **A test that keeps the bindings' provenance in step with Rust (`ADR-013` 4):** `bindings/provenance-fields.json` lists every field of the Rust provenance and diagnostic types and the binding fields that carry it. A unit test in `src/provenance.rs` fails when a Rust field is missing from the manifest, and the Python and npm tests fail when a record does not carry exactly the manifest's fields. Test code only; no change to any released API.
 
