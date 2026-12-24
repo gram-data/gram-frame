@@ -4,11 +4,27 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-24
+
+The grammar moves to `tree-sitter-gram` 0.8.0, so every artifact now accepts a trailing comma in a record, map or array. No API changes.
+
 ### Changed
 - **`tree-sitter-gram` 0.8.0:** a record (including the header record), a map or an array may now end with one trailing comma (`{a: 1,}`, `[1, 2,]`), which was a syntax error before. It lowers to the same frame as without the comma and is not reported: it is a matter of style, which `gram lint` covers with its `trailing-comma` warning. A doubled or lone comma is still a `syntax-error`. The corpus adds the feature `trailing-comma` and three cases for it, and `conformance/GRAMMAR_VERSION` is 0.8.0. A producer on an earlier grammar reports those cases as not applicable.
 
 ### Added
 - **A test that keeps the bindings' provenance in step with Rust (`ADR-013` 4):** `bindings/provenance-fields.json` lists every field of the Rust provenance and diagnostic types and the binding fields that carry it. A unit test in `src/provenance.rs` fails when a Rust field is missing from the manifest, and the Python and npm tests fail when a record does not carry exactly the manifest's fields. Test code only; no change to any released API.
+
+### Conformance declaration (`ADR-008` 2.7)
+
+Each artifact of this release declares the following. The Python and npm package READMEs state the same declaration with the release tag left general.
+
+| | |
+|---|---|
+| Corpus | `conformance/` of this repository at the tag `v0.1.10` |
+| Differential set | `conformance/differential/documents.jsonl`, SHA-256 `89be4788ac71424a936d8b5faacd7262853595d06081baba175a3daa3f215624`, at the same tag |
+| Fidelity | The library crates: the reference. The Python wheel and the npm package: shared core, the frame, diagnostics and provenance are produced by the Rust library itself |
+| Layers | Layer 2 (semantic lowering to the frame, with diagnostics and provenance). In the Python wheel and the npm package provenance is returned by `lower_with_provenance` and `lowerWithProvenance`, and the corpus's `provenance.gram` cases pass in both |
+| Hosts | Rust; Python 3.10 and 3.13 (CI) and the five release platforms; Node 22 and Chromium |
 
 ## [0.1.9] - 2026-12-08
 
