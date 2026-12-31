@@ -1,0 +1,8 @@
+// before
+{a: 1, // in the header
+ b: "// no"}
+(x {s: ```
+// no
+```})
+(a:N) // inside a relationship
+-->(b:N) // after the last

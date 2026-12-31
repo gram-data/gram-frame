@@ -133,7 +133,7 @@ fn provenance_json(p: &frame::Provenance) -> J {
             })
         })
         .collect();
-    json!({"rows": rows, "props": props, "stringSpans": spans(p.string_spans())})
+    json!({"rows": rows, "props": props, "stringSpans": spans(p.string_spans()), "commentSpans": spans(p.comment_spans())})
 }
 
 /// The diagnostic of ADR-013 2.3, as an object.

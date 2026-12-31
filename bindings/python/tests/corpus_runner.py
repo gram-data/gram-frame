@@ -134,6 +134,8 @@ def render_provenance(prov):
             out.extend(_items(p.row, p.key, e.key, e.array_items))
     if prov.string_spans:
         out.append(("Strings", {"spans": prov.string_spans}))
+    if prov.comment_spans:
+        out.append(("Comments", {"spans": prov.comment_spans}))
     return out
 
 

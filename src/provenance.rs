@@ -192,6 +192,7 @@ pub struct Provenance {
     pub(crate) rows: Vec<RowProvenance>,
     pub(crate) props: Vec<PropProvenance>,
     pub(crate) string_spans: Vec<Range<usize>>,
+    pub(crate) comment_spans: Vec<Range<usize>>,
 }
 
 impl Provenance {
@@ -201,6 +202,14 @@ impl Provenance {
     /// start it inside one of these spans.
     pub fn string_spans(&self) -> &[Range<usize>] {
         &self.string_spans
+    }
+
+    /// The byte span of every comment in the document (`//` and `/** ... */`), in source order, wherever it is
+    /// written, including in an element the frame drops. A span excludes the line ending. Which element a comment
+    /// belongs to is the consumer's decision. In text with a syntax error these are the comments the parser
+    /// recovers.
+    pub fn comment_spans(&self) -> &[Range<usize>] {
+        &self.comment_spans
     }
 
     /// The records of every row, in handle order.
@@ -249,7 +258,7 @@ mod binding_fields {
         let manifest: serde_json::Value =
             serde_json::from_str(include_str!("../bindings/provenance-fields.json")).unwrap();
         let types = [
-            fields!(Provenance { rows, props, string_spans }),
+            fields!(Provenance { rows, props, string_spans, comment_spans }),
             fields!(RowProvenance {
                 span, spelling, id_span, arrow, label_seps, label_sep_spans, label_spans, doc_comment, record_span,
                 mentions

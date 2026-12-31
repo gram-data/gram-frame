@@ -97,6 +97,12 @@ def test_property_records_have_key_and_value_spans_and_items():
     assert text[slice(*m.map_entries[0].value_span)] == "2"
 
 
+def test_comment_spans_list_every_comment_without_its_line_ending():
+    text = '/** d */\r\n(a {s: "// no"}) // yes\r\n'
+    prov = gram_frame.lower_with_provenance(text)[2]
+    assert [text.encode()[slice(*s)] for s in prov.comment_spans] == [b"/** d */", b"// yes"]
+
+
 def test_string_spans_cover_multi_line_strings():
     text = '(a {s: ```\nx\ny\n```})'
     _, _, prov = gram_frame.lower_with_provenance(text)
@@ -161,7 +167,7 @@ def test_the_differential_set_has_well_formed_provenance():
             for e in p.map_entries:
                 for s in [e.key_span, e.value_span, e.tag_span, *[i.span for i in e.array_items]]:
                     check(data, s)
-        for s in prov.string_spans:
+        for s in [*prov.string_spans, *prov.comment_spans]:
             check(data, s)
         for d in diags:
             check(data, d.focus_span)

@@ -471,3 +471,27 @@ fn mentions_list_every_appearance_of_an_identifier() {
     let src = "(a:N)\n(a:M)";
     assert_eq!(mentions(src, "a"), ["(a:N)"]);
 }
+
+fn comments(src: &str) -> Vec<&str> {
+    let out = lower(src);
+    out.provenance.comment_spans().iter().map(|r| &src[r.clone()]).collect()
+}
+
+#[test]
+fn every_comment_is_listed_and_slashes_in_strings_are_not() {
+    let src = "// the people\n(ada:Person {\n  born: 1815, // in London\n  name: \"Ada // not a comment\"\n})\n";
+    assert_eq!(comments(src), ["// the people", "// in London"]);
+    assert_eq!(comments("({d: ```\n// no\n``` // yes\n})\n"), ["// yes"]);
+    assert_eq!(comments("/** doc */\n(x)-->(y) /** trailing */\n"), ["/** doc */", "/** trailing */"]);
+    assert!(comments("").is_empty());
+}
+
+#[test]
+fn a_comment_span_excludes_the_line_ending() {
+    assert_eq!(comments("(a) // c\r\n(b) //\r\n// last"), ["// c", "//", "// last"]);
+}
+
+#[test]
+fn comments_are_listed_in_text_with_a_syntax_error() {
+    assert_eq!(comments("(a) // one\n(b {k: } // two\n) // three\n"), ["// one", "// two", "// three"]);
+}

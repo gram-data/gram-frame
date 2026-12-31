@@ -89,6 +89,8 @@ export interface Provenance {
   props: PropProvenance[];
   /** Every string that contains a line break, in source order. */
   stringSpans: Span[];
+  /** Every `//` and doc comment, in source order, without its line ending. */
+  commentSpans: Span[];
 }
 
 /** A secondary location of a diagnostic, such as where a duplicated identifier was first defined. */

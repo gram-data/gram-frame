@@ -187,7 +187,8 @@ fn severity_text(s: frame::Severity) -> &'static str {
 /// Lower a document and return everything the library records (ADR-013): `(rows, diagnostics, provenance)`.
 /// `rows` is what `lower` returns. A diagnostic is a record with `code`, `severity`, `start`, `end`, `line`,
 /// `column`, `help`, `focus_span`, `related` and `dropped`. `provenance` has `rows` (one record per row, by
-/// handle), `props` and `string_spans`. Every span is a `(start, end)` tuple of UTF-8 byte offsets.
+/// handle), `props`, `string_spans`
+/// and `comment_spans`. Every span is a `(start, end)` tuple of UTF-8 byte offsets.
 #[pyfunction]
 fn lower_with_provenance<'py>(py: Python<'py>, text_in: &str) -> PyResult<(Bound<'py, PyList>, Bound<'py, PyList>, Obj<'py>)> {
     let gv = py.import("gram_value")?;
@@ -232,7 +233,7 @@ fn lower_with_provenance<'py>(py: Python<'py>, text_in: &str) -> PyResult<(Bound
     let prov_props = PyList::new(py, prov.props().iter().map(|p| prop_provenance(py, p)).collect::<PyResult<Vec<_>>>()?)?;
     let provenance = record(
         py,
-        vec![("rows", prov_rows.into_any()), ("props", prov_props.into_any()), ("string_spans", spans(py, prov.string_spans())?)],
+        vec![("rows", prov_rows.into_any()), ("props", prov_props.into_any()), ("string_spans", spans(py, prov.string_spans())?), ("comment_spans", spans(py, prov.comment_spans())?)],
     )?;
     Ok((rows, diags, provenance))
 }

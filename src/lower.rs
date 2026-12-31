@@ -71,6 +71,7 @@ pub fn lower(src: &str) -> Lowering {
     doc.collect(root);
     let mut low = doc.finish();
     low.provenance.string_spans = multiline_strings(src, root);
+    low.provenance.comment_spans = comments(src, root);
     low
 }
 
@@ -83,6 +84,25 @@ fn multiline_strings(src: &str, root: Node<'_>) -> Vec<Range<usize>> {
             if src[n.byte_range()].contains('\n') {
                 out.push(n.byte_range());
             }
+            continue;
+        }
+        let mut c = n.walk();
+        let children: Vec<_> = n.children(&mut c).collect();
+        stack.extend(children.into_iter().rev());
+    }
+    out
+}
+
+/// The span of every comment node, in source order. The whole tree is walked, so a comment is listed wherever the
+/// parser put it: inside a tagged string, a dropped element or an error node. The `\r` of a CRLF line ending is
+/// part of the grammar's line comment but not of the span.
+fn comments(src: &str, root: Node<'_>) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        if matches!(n.kind(), "comment" | "doc_comment") {
+            let span = n.byte_range();
+            out.push(span.start..span.start + src[span].trim_end_matches('\r').len());
             continue;
         }
         let mut c = n.walk();

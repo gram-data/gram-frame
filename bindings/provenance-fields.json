@@ -3,7 +3,8 @@
   "Provenance": {
     "rows": ["rows"],
     "props": ["props"],
-    "string_spans": ["string_spans"]
+    "string_spans": ["string_spans"],
+    "comment_spans": ["comment_spans"]
   },
   "RowProvenance": {
     "span": ["span"],

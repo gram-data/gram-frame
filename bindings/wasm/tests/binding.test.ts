@@ -98,6 +98,12 @@ test("property records have key and value spans and items", () => {
   assert.equal(bytes(text, m.mapEntries[0]!.valueSpan), "2");
 });
 
+test("comment spans list every comment without its line ending", () => {
+  const text = '/** d */\r\n(a {s: "// no"}) // yes\r\n';
+  const { provenance } = frame.lowerWithProvenance(text);
+  assert.deepEqual(provenance.commentSpans.map((s) => bytes(text, s)), ["/** d */", "// yes"]);
+});
+
 test("string spans cover multi-line strings", () => {
   const text = "(a {s: ```\nx\ny\n```})";
   const { provenance } = frame.lowerWithProvenance(text);
@@ -150,6 +156,7 @@ test("the differential set has well-formed provenance (ADR-013 2.5)", () => {
       for (const e of p.mapEntries) [e.keySpan, e.valueSpan, e.tagSpan, ...e.arrayItems.map((i) => i.span)].forEach(check);
     }
     provenance.stringSpans.forEach(check);
+    provenance.commentSpans.forEach(check);
     for (const d of diagnostics) { check(d.focusSpan); d.related.forEach((x) => check(x.span)); }
     assert.deepEqual(
       diagnostics.map((d) => [d.code, d.severity, d.start, d.end]),

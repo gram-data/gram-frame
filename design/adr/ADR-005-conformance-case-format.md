@@ -56,7 +56,7 @@ Each package keeps a `skips.gram` next to its runner and writes a `conformance-r
 
 ### 2.6 Expected provenance
 
-A case that checks provenance (ADR-004) adds `provenance.gram`: one node per recorded fact, in this order: every row (`Row`) by handle, then for each property in row order the property (`Prop`), its array elements (`Item`) and its map entries (`Entry`) with their own elements, then one `Strings` node. Spans are half-open byte ranges written as gram ranges (`span: 12..18`). A field that is absent or empty is omitted.
+A case that checks provenance (ADR-004) adds `provenance.gram`: one node per recorded fact, in this order: every row (`Row`) by handle, then for each property in row order the property (`Prop`), its array elements (`Item`) and its map entries (`Entry`) with their own elements, then one `Strings` node, then one `Comments` node. Spans are half-open byte ranges written as gram ranges (`span: 12..18`). A field that is absent or empty is omitted.
 
 | Node | Fields |
 |---|---|
@@ -65,6 +65,7 @@ A case that checks provenance (ADR-004) adds `provenance.gram`: one node per rec
 | `Item` | `row`, `key`, `entry` (the map entry key, when the element is inside a map entry), `index`, `span`, `node_kind`, and `tag_span` when present |
 | `Entry` | `row`, `key` (the property holding the map), `entry`, `key_span`, `value_span`, `value_node_kind`, and `tag_span` when present |
 | `Strings` | `spans` (array of ranges), the multi-line strings of ADR-004 2.3a |
+| `Comments` | `spans` (array of ranges), the comments of ADR-004 2.3b |
 
 The runner renders the producer's provenance in this shape and compares each node's label and fields with the file, so field values follow the equality rules of 2.2. A case without `provenance.gram` checks no provenance. Provenance is a separate capability from features: a runner whose producer records none (a Layer 3 parser, ADR-004) ignores `provenance.gram`, and a Layer 2 producer must match it.
 

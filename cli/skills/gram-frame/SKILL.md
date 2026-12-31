@@ -63,6 +63,7 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 gram-frame table file.gram                     # one row per element
 gram-frame table --graph file.gram             # add derived graph classes
 gram-frame table --provenance file.gram        # add spans, spelling, arrows and their brackets
+gram-frame table --provenance --format json file.gram   # also comment_spans and string_spans per file
 gram-frame table --format json file.gram
 gram-frame table --format gram file.gram       # the corpus notation, one pattern per row
 ```
