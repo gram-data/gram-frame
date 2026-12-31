@@ -75,25 +75,12 @@ pub fn lower(src: &str) -> Lowering {
 }
 
 /// The span of every string node whose text contains a line break, in source order.
-/// Whether a string has a line break of its own. A comment between a tag and its string can hold a newline that is
-/// not part of the string, so for a tagged string only the parts that are not the tag or an extra count.
-fn has_line_break(src: &str, n: Node<'_>) -> bool {
-    if n.kind() == "string_literal" {
-        return src[n.byte_range()].contains('\n');
-    }
-    let mut c = n.walk();
-    let found = n
-        .children(&mut c)
-        .any(|k| k.id() != n.child_by_field_name("tag").map_or(0, |t| t.id()) && !k.is_extra() && src[k.byte_range()].contains('\n'));
-    found
-}
-
 fn multiline_strings(src: &str, root: Node<'_>) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
         if matches!(n.kind(), "string_literal" | "tagged_string") {
-            if has_line_break(src, n) {
+            if src[n.byte_range()].contains('\n') {
                 out.push(n.byte_range());
             }
             continue;
@@ -331,17 +318,34 @@ fn depth_diagnostics(doc: &mut Doc<'_>, root: Node<'_>) {
     }
 }
 
+/// The help for a `syntax-error`, naming the rules that are easy to break without noticing.
+fn syntax_help(src: &str, span: &Range<usize>) -> &'static str {
+    if src[span.start..].starts_with("/**/") {
+        return "`/**/` is not a comment in gram. Write `//` for a comment, or `/** text */` for a doc comment.";
+    }
+    let start = src[..span.start].rfind('\n').map_or(0, |i| i + 1);
+    // The line the error ends on and the one after it, where a comment may have pushed the backtick.
+    let end = src[span.end..].match_indices('\n').nth(1).map_or(src.len(), |(i, _)| span.end + i);
+    if src[start..end].contains('`') {
+        "A tag must touch its string (md`text`, or ```md), and an opening fence line takes no comment. Otherwise look for a missing or extra bracket, brace, comma or colon."
+    } else {
+        "Check this text and the lines just before it for a missing or extra bracket, parenthesis, brace, comma or colon."
+    }
+}
+
 fn syntax_diagnostics(doc: &mut Doc<'_>, root: Node<'_>) {
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
         if n.is_error() {
-            let span = n.byte_range();
-            doc.report(
-                Code::SyntaxError,
-                span,
-                "syntax error",
-                "Check this text and the lines just before it for a missing or extra bracket, parenthesis, brace, comma or colon.",
-            );
+            // The grammar has a newline token, so error recovery can begin an error node at the end of the line
+            // before the offending text. Report it where the text starts.
+            let mut span = n.byte_range();
+            let text = &doc.src[span.clone()];
+            if !text.trim_start().is_empty() {
+                span.start += text.len() - text.trim_start().len();
+            }
+            let help = syntax_help(doc.src, &span);
+            doc.report(Code::SyntaxError, span, "syntax error", help);
         } else if n.is_missing() {
             let span = n.byte_range();
             doc.report(

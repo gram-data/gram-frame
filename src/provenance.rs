@@ -133,8 +133,8 @@ pub struct ItemProvenance {
     pub span: Range<usize>,
     /// The `tree-sitter-gram` node kind of the element (such as `integer`, `string_literal`, or `tagged_string`).
     pub node_kind: String,
-    /// The byte span of the tag name, when the element is a tagged string. Excludes any comment between the tag
-    /// and the string, and any space before a fence tag.
+    /// The byte span of the tag name, when the element is a tagged string. The tag touches the string that
+    /// follows it.
     pub tag_span: Option<Range<usize>>,
 }
 

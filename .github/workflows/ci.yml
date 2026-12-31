@@ -32,16 +32,16 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/gram
-          key: gram-${{ runner.os }}-0.8.0
+          key: gram-${{ runner.os }}-0.9.0
       - uses: dtolnay/rust-toolchain@stable
         if: steps.gram-cache.outputs.cache-hit != 'true'
       - name: Install gram
         if: steps.gram-cache.outputs.cache-hit != 'true'
-        run: cargo install gram-data --version 0.8.0 --locked
+        run: cargo install gram-data --version 0.9.0 --locked
       - name: Lint conformance corpus files
         run: |
           # documents/frame-doc/frame.gram names the frame row `anon-0` (ADR-005 2.2), which no pattern defines,
-          # so `gram` 0.8.0 reports an unresolved reference; it is linted without --strict.
+          # so `gram` 0.9.0 reports an unresolved reference; it is linted without --strict.
           gram lint --strict conformance/vocabulary.gram \
             $(find conformance \( -name frame.gram -o -name diagnostics.gram -o -name case.gram \) \
               ! -path conformance/documents/frame-doc/frame.gram)

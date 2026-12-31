@@ -1,0 +1,2 @@
+(d1:Diagnostic {code: syntax-error, severity: error, span: 7..13})
+(d2:Diagnostic {code: syntax-error, severity: error, span: 16..19})

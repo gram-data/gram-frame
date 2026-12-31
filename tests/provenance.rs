@@ -319,9 +319,8 @@ fn tag_span_covers_the_tag_name() {
 fn array_item_tag_span_covers_only_the_tag_name() {
     let cases = [
         "(n {xs: [md`x`]})",
-        "(n {xs: [md// c\n`x`]})",
-        "(n {xs: [```md// c\nx\n```]})",
-        "(n {xs: [``` md\nx\n```]})",
+        "(n {xs: [```md\nx\n```]})",
+        "(n {xs: [```md  \nx\n```]})",
     ];
     for src in cases {
         let out = lower(src);
@@ -407,12 +406,6 @@ fn a_kept_multiline_string_is_listed_once_in_every_position() {
     let mut sorted = lower(src).provenance.string_spans().to_vec();
     sorted.sort_by_key(|r| r.start);
     assert_eq!(sorted, lower(src).provenance.string_spans());
-}
-
-#[test]
-fn a_newline_in_a_comment_between_tag_and_string_is_not_a_line_break_of_the_string() {
-    let src = "(a {s: md// c\n`y`, t: ```md// c\nz\n```})\n";
-    assert_eq!(strings(src), ["```md// c\nz\n```"]);
 }
 
 #[test]

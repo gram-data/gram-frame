@@ -4,6 +4,9 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+### Changed
+- **`tree-sitter-gram` 0.9.0:** these are now a `syntax-error`: whitespace or a comment between a tag and its string (`` md `x` ``), space between a fence and its tag (```` ``` md ````), and a comment on an opening fence line. `/**/` no longer opens a doc comment that swallows the elements after it; it is a `syntax-error`. The help for these names the rule, and a syntax error's span no longer starts with whitespace. The corpus adds the features `adjacent-tag` and `empty-block-comment` with five cases, `provenance/array-item-tags` no longer uses the rejected forms, and `conformance/GRAMMAR_VERSION` is 0.9.0.
+
 ## [0.1.10] - 2026-12-24
 
 The grammar moves to `tree-sitter-gram` 0.8.0, so every artifact now accepts a trailing comma in a record, map or array. No API changes.

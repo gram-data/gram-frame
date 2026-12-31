@@ -1,0 +1,1 @@
+(case:Case {name: "A comment on the opening line of a fence is a syntax error", features: [adjacent-tag]})
