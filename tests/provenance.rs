@@ -495,3 +495,13 @@ fn a_comment_span_excludes_the_line_ending() {
 fn comments_are_listed_in_text_with_a_syntax_error() {
     assert_eq!(comments("(a) // one\n(b {k: } // two\n) // three\n"), ["// one", "// two", "// three"]);
 }
+
+#[test]
+fn syntax_help_names_the_tag_rule_and_does_not_split_a_character() {
+    // Multi-byte text on both sides puts the edges of the scanned stretch inside a character.
+    for pad in 0..4 {
+        let text = format!("(x {{s: \"{}{}\"}}) (a {{s: md `y`}}) // {}\n", "a".repeat(pad), "é€".repeat(80), "€é".repeat(80));
+        let out = lower(&text);
+        assert!(out.diagnostics.iter().any(|d| d.help.starts_with("A tag must touch its string")), "{:?}", out.diagnostics);
+    }
+}

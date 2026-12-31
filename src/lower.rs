@@ -338,14 +338,26 @@ fn depth_diagnostics(doc: &mut Doc<'_>, root: Node<'_>) {
     }
 }
 
+/// How far before and after an error [`syntax_help`] looks for a backtick, in bytes.
+const HELP_REACH: usize = 200;
+
 /// The help for a `syntax-error`, naming the rules that are easy to break without noticing.
 fn syntax_help(src: &str, span: &Range<usize>) -> &'static str {
     if src[span.start..].starts_with("/**/") {
         return "`/**/` is not a comment in gram. Write `//` for a comment, or `/** text */` for a doc comment.";
     }
-    let start = src[..span.start].rfind('\n').map_or(0, |i| i + 1);
+    // Only a bounded stretch of text on each side is scanned, so that a long line with many errors stays linear.
+    let mut from = span.start.saturating_sub(HELP_REACH);
+    while !src.is_char_boundary(from) {
+        from -= 1;
+    }
+    let mut to = src.len().min(span.end + HELP_REACH);
+    while !src.is_char_boundary(to) {
+        to += 1;
+    }
+    let start = src[from..span.start].rfind('\n').map_or(from, |i| from + i + 1);
     // The line the error ends on and the one after it, where a comment may have pushed the backtick.
-    let end = src[span.end..].match_indices('\n').nth(1).map_or(src.len(), |(i, _)| span.end + i);
+    let end = src[span.end..to].match_indices('\n').nth(1).map_or(to, |(i, _)| span.end + i);
     if src[start..end].contains('`') {
         "A tag must touch its string (md`text`, or ```md), and an opening fence line takes no comment. Otherwise look for a missing or extra bracket, brace, comma or colon."
     } else {
