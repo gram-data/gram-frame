@@ -4,11 +4,29 @@ All notable changes to `gram-frame` are documented here.
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-31
+
+The grammar moves to `tree-sitter-gram` 0.9.0, and `Provenance` lists every comment, so a tool that rewrites gram text can carry comments across without a tokenizer of its own.
+
+**Some documents that 0.1.10 accepted no longer parse:** whitespace or a comment between a tag and its string (`` md `x` ``), a space between a fence and its tag (```` ``` md ````), and a comment on an opening fence line.
+
 ### Added
 - **`Provenance::comment_spans()` (`ADR-004` 2.3b, issue #29):** the byte span of every `//` and doc comment, in source order, without its line ending, including comments inside elements that lowering drops. Python has `comment_spans`, npm has `commentSpans`, and `table --provenance --format json` has `comment_spans` on each file. The corpus notation adds a `Comments` node (`ADR-005` 2.6).
 
 ### Changed
 - **`tree-sitter-gram` 0.9.0:** these are now a `syntax-error`: whitespace or a comment between a tag and its string (`` md `x` ``), space between a fence and its tag (```` ``` md ````), and a comment on an opening fence line. `/**/` no longer opens a doc comment that swallows the elements after it; it is a `syntax-error`. The help for these names the rule, and a syntax error's span no longer starts with whitespace. The corpus adds the features `adjacent-tag` and `empty-block-comment` with five cases, `provenance/array-item-tags` no longer uses the rejected forms, and `conformance/GRAMMAR_VERSION` is 0.9.0.
+
+### Conformance declaration (`ADR-008` 2.7)
+
+Each artifact of this release declares the following. The Python and npm package READMEs state the same declaration with the release tag left general.
+
+| | |
+|---|---|
+| Corpus | `conformance/` of this repository at the tag `v0.1.11` |
+| Differential set | `conformance/differential/documents.jsonl`, SHA-256 `89be4788ac71424a936d8b5faacd7262853595d06081baba175a3daa3f215624`, at the same tag |
+| Fidelity | The library crates: the reference. The Python wheel and the npm package: shared core, the frame, diagnostics and provenance are produced by the Rust library itself |
+| Layers | Layer 2 (semantic lowering to the frame, with diagnostics and provenance). In the Python wheel and the npm package provenance is returned by `lower_with_provenance` and `lowerWithProvenance`, and the corpus's `provenance.gram` cases pass in both |
+| Hosts | Rust; Python 3.10 and 3.13 (CI) and the five release platforms; Node 22 and Chromium |
 
 ## [0.1.10] - 2026-12-24
 
