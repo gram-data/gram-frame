@@ -46,7 +46,7 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 
 | Code | Severity | Usual fix |
 |---|---|---|
-| `syntax-error` | error | Look for a missing or extra bracket, parenthesis, brace, comma or colon at or just before the position. |
+| `syntax-error` | error | Look for a missing or extra bracket, parenthesis, brace, comma or colon at or just before the position. A tag must touch its string (``md`x` ``, not ``md `x` ``), an opening fence line takes no comment, and `/**/` is not a comment. |
 | `missing-token` | error | Insert the token named in the message. |
 | `duplicate-definition` | error | Write only the identifier to refer to the element, or use a different identifier for a new one. |
 | `duplicate-key` | error | Remove or rename the repeated key; a record or map allows each key once. |
@@ -63,6 +63,7 @@ file.gram:31:5: error[duplicate-definition]: "a" is already defined
 gram-frame table file.gram                     # one row per element
 gram-frame table --graph file.gram             # add derived graph classes
 gram-frame table --provenance file.gram        # add spans, spelling, arrows and their brackets
+gram-frame table --provenance --format json file.gram   # also comment_spans and string_spans per file
 gram-frame table --format json file.gram
 gram-frame table --format gram file.gram       # the corpus notation, one pattern per row
 ```

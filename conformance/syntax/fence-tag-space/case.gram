@@ -1,0 +1,1 @@
+(case:Case {name: "A space between a fence and its tag is a syntax error", features: [adjacent-tag]})

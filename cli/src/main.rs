@@ -307,6 +307,7 @@ fn table(args: TableArgs) -> ExitCode {
                 let mut file = json!({"path": src.path, "rows": rows});
                 if args.provenance {
                     file["string_spans"] = json!(low.provenance.string_spans().iter().map(|r| [r.start, r.end]).collect::<Vec<_>>());
+                    file["comment_spans"] = json!(low.provenance.comment_spans().iter().map(|r| [r.start, r.end]).collect::<Vec<_>>());
                 }
                 json_files.push(file);
             }),

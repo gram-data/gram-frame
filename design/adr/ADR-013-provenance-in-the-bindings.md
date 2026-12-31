@@ -35,11 +35,12 @@ Both take the same text, apply the same input rules as `lower` (the lone-surroga
 
 ### 2.2 Provenance mirrors the Rust types field for field
 
-`provenance` has three members:
+`provenance` has four members:
 
 - `rows`: a list with one record per frame row, **indexed by row handle**, so `provenance.rows[h]` describes `rows[h]`. The library guarantees one record per row. Provenance is returned for documents with errors too, aligned to the partial frame (ADR-003).
 - `props`: one record per property, ordered by row and then by source position, each carrying its row handle in `row`.
 - `string_spans`: the spans of every string that contains a line break, in source order.
+- `comment_spans`: the spans of every comment, in source order (ADR-004 2.3b).
 
 A **row record** has `span`, `spelling`, `id_span`, `arrow`, `label_seps`, `label_sep_spans`, `label_spans`, `doc_comment`, `record_span` and `mentions`. `arrow`, when present, has `family`, `direction`, `span` and `brackets`. A **property record** has `row`, `key`, `key_span`, `sep`, `sep_span`, `value_span`, `value_node_kind`, `tag_span`, `array_items` (each with `span`, `node_kind` and `tag_span`) and `map_entries` (each with `key`, `key_span`, `value_span`, `value_node_kind`, `tag_span` and `array_items`). The meaning of each field is ADR-004's.
 

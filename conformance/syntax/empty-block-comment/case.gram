@@ -1,0 +1,1 @@
+(case:Case {name: "An empty block comment is a syntax error and does not swallow the elements after it", features: [empty-block-comment]})

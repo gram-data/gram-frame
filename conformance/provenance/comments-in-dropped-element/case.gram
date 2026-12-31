@@ -1,0 +1,1 @@
+(case:Case {name: "A comment inside an element the frame drops is still listed", features: []})

@@ -1,0 +1,1 @@
+(case:Case {name: "A comment between a tag and its backtick is a syntax error", features: [adjacent-tag]})

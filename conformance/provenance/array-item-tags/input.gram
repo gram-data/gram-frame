@@ -1,6 +1,5 @@
-(n {xs: [md`x`, 2, "s"], ys: [md// c
-`y`], zs: [```md// c
+(n {xs: [md`x`, 2, "s"], ys: [md`y`], zs: [```md  
 z
-```], ws: [``` md
+```], ws: [```md
 w
 ```]})

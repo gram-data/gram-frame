@@ -24,6 +24,7 @@ rows, diagnostics, provenance = gram_frame.lower_with_provenance(text)
 # provenance.props: one record per property (row, key, key_span, sep, sep_span, value_span,
 #                   value_node_kind, tag_span, array_items, map_entries)
 # provenance.string_spans: the spans of strings that contain a line break
+# provenance.comment_spans: the spans of every comment
 ```
 
 Records have named attributes (`types.SimpleNamespace`). A span is a `(start, end)` tuple of **UTF-8 byte offsets**, the unit the diagnostics already use, so slice the encoded text, not the `str`:

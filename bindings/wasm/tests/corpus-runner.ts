@@ -92,6 +92,7 @@ export function renderProvenance(p: Provenance): Node[] {
     }
   }
   if (p.stringSpans.length) out.push(["Strings", { spans: p.stringSpans }]);
+  if (p.commentSpans.length) out.push(["Comments", { spans: p.commentSpans }]);
   return out;
 }
 

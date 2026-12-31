@@ -139,11 +139,11 @@ fn corpus() -> Vec<(String, String)> {
             }
         }
     }
-    // Shapes the corpus does not spell out: every kind of scalar position, tags with comments, fences, annotations.
+    // Shapes the corpus does not spell out: every kind of scalar position, tags, fences, annotations.
     for (i, src) in [
-        "/** d */\n{h: 1}\n(a:N::M {k: [md`x`, 2, \"s\"], m: {z: 1, `q r`: [```sql\nselect 1\n```, md// c\n`y`]}, t: ```\nl1\nl2\n```})",
+        "/** d */\n{h: 1}\n(a:N::M {k: [md`x`, 2, \"s\"], m: {z: 1, `q r`: [```sql\nselect 1\n```, md`y`]}, t: ```\nl1\nl2\n```})",
         "(a)-[r:R {w: 1}]->(b)<-[s::S]-(c)\n(a)=>(c)\n(a)~~(c)\n(b)<-->(c)",
-        "@x(1) @y(md`t`) (c:C)\n[g:G {p: [``` md\nx\n```]} | c, a]\n[h | g]",
+        "@x(1) @y(md`t`) (c:C)\n[g:G {p: [```md\nx\n```]} | c, a]\n[h | g]",
         "[a:A | [b:B | c]]\n(c:C)",
     ]
     .into_iter()

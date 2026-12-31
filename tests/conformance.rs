@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const GRAMMAR_VERSION: &str = "0.8.0";
+const GRAMMAR_VERSION: &str = "0.9.0";
 
 /// Features this producer does not support. A Layer 2 producer supports every feature.
 const UNSUPPORTED_FEATURES: &[&str] = &[];
@@ -155,13 +155,13 @@ fn read_diagnostics(path: &Path, problems: &mut Vec<String>) -> Vec<Diag> {
 }
 
 /// The expected provenance: one node per row (`Row`), property (`Prop`), array element (`Item`), map entry
-/// (`Entry`), and one `Strings` node, each with the fields of `render_provenance`. The nodes are checked to
+/// (`Entry`), one `Strings` node and one `Comments` node, each with the fields of `render_provenance`. The nodes are checked to
 /// carry only those labels; they are compared as written.
 fn read_provenance(path: &Path, problems: &mut Vec<String>) -> Vec<Row> {
     let rows = read_nodes(path, problems);
     for r in &rows {
-        if !(r.labels.len() == 1 && ["Row", "Prop", "Item", "Entry", "Strings"].contains(&r.labels[0].as_str())) {
-            problems.push(format!("{}: a provenance node has one label from Row, Prop, Item, Entry, Strings, found {:?}", path.display(), r.labels));
+        if !(r.labels.len() == 1 && ["Row", "Prop", "Item", "Entry", "Strings", "Comments"].contains(&r.labels[0].as_str())) {
+            problems.push(format!("{}: a provenance node has one label from Row, Prop, Item, Entry, Strings, Comments, found {:?}", path.display(), r.labels));
         }
     }
     rows
@@ -275,6 +275,9 @@ fn render_provenance(p: &Provenance) -> String {
     }
     if !p.string_spans().is_empty() {
         node(&mut out, &mut n, "Strings", vec![("spans", Some(ranges(p.string_spans())))]);
+    }
+    if !p.comment_spans().is_empty() {
+        node(&mut out, &mut n, "Comments", vec![("spans", Some(ranges(p.comment_spans())))]);
     }
     out
 }

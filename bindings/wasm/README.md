@@ -27,6 +27,7 @@ const { rows, diagnostics, provenance } = frame.lowerWithProvenance(text);
 // provenance.props: one record per property (row, key, keySpan, sep, sepSpan, valueSpan,
 //                   valueNodeKind, tagSpan, arrayItems, mapEntries)
 // provenance.stringSpans: the spans of strings that contain a line break
+// provenance.commentSpans: the spans of every comment
 ```
 
 A span is `[start, end]` in **UTF-8 byte offsets**, the unit the diagnostics already use. A JavaScript string indexes UTF-16 code units, so slice the encoded text, not the string:
